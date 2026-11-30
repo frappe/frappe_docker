@@ -178,7 +178,7 @@ jobs:
 
   test_helm_release:
     name: Test Helm release dependencies
-    if: ${{ github.event_name == 'pull_request' || needs.v16_test.outputs.publish_needed == 'true' }}
+    if: ${{ github.event_name == 'pull_request' || needs.v16_test.outputs.publish_needed != '' }}
     needs: v16_test
     runs-on: ubuntu-latest
     permissions:
@@ -210,8 +210,13 @@ jobs:
   release_helm:
     name: Release Helm
     runs-on: ubuntu-latest
-    if: ${{ github.repository == 'frappe/frappe_docker' && github.event_name != 'pull_request' }}
-    needs: [v16_publish, test_helm_release]
+    if: >-
+      ${{ !failure() && !cancelled() &&
+        github.repository == 'frappe/frappe_docker' &&
+        github.ref == 'refs/heads/main' &&
+        needs.test_helm_release.result == 'success' &&
+        (needs.v16_publish.result == 'success' || needs.v16_test.outputs.publish_needed == 'false') }}
+    needs: [v16_test, v16_publish, test_helm_release]
 
     steps:
       - name: Checkout
@@ -234,8 +239,23 @@ jobs:
           git config --global user.name "github-actions[bot]"
 
       - name: Release
+        env:
+          FRAPPE_VERSION: ${{ needs.v16_test.outputs.frappe_version }}
+          ERPNEXT_VERSION: ${{ needs.v16_test.outputs.erpnext_version }}
         run: |
           git clone git@github.com:frappe/helm.git && cd helm
           uv run --no-project \
             --with-requirements "$GITHUB_WORKSPACE/.github/helm-release/requirements.txt" \
-            python release_wizard/wizard 16 patch --remote origin --ci
+            python - <<'PY'
+          import os
+          import runpy
+          import sys
+
+          path = "release_wizard/wizard"
+          release = runpy.run_path(path)["main"]
+          # Use the image versions verified by this run even if upstream has advanced.
+          versions = {app: os.environ[f"{app.upper()}_VERSION"] for app in ("frappe", "erpnext")}
+          release.__globals__["git_version"] = lambda service, _: versions[service]
+          sys.argv = [path, "16", "patch", "--remote", "origin", "--ci"]
+          release()
+          PY
