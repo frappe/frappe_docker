@@ -27,7 +27,7 @@ Here is a screenshot showing the settings in Docker Desktop on Mac
 Clone and change directory to frappe_docker directory
 
 ```shell
-git clone https://github.com/frappe/frappe_docker.git
+git clone --branch version-15 https://github.com/frappe/frappe_docker.git
 cd frappe_docker
 ```
 
@@ -66,7 +66,7 @@ After the extensions are installed, you can:
 Notes:
 
 - The `development` directory is ignored by git. It is mounted and available inside the container. Create all your benches (installations of bench, the tool that manages frappe) inside this directory.
-- Node v14 and v10 are installed. Check with `nvm ls`. Node v14 is used by default.
+- The shared Bench image includes Node.js 22 and Python 3.12 for v15 development.
 
 ### Setup first bench
 
@@ -77,27 +77,8 @@ Run the following commands in the terminal inside the container. You might need 
 NOTE: Prior to doing the following, make sure the user is **frappe**.
 
 ```shell
-bench init --skip-redis-config-generation frappe-bench
-cd frappe-bench
-```
-
-To setup frappe framework version 14 bench set `PYENV_VERSION` environment variable to `3.10.5` (default) and use NodeJS version 16 (default),
-
-```shell
-# Use default environments
-bench init --skip-redis-config-generation --frappe-branch version-14 frappe-bench
-# Or set environment versions explicitly
-nvm use v16
-PYENV_VERSION=3.10.13 bench init --skip-redis-config-generation --frappe-branch version-14 frappe-bench
-# Switch directory
-cd frappe-bench
-```
-
-To setup frappe framework version 13 bench set `PYENV_VERSION` environment variable to `3.9.17` and use NodeJS version 14,
-
-```shell
-nvm use v14
-PYENV_VERSION=3.9.17 bench init --skip-redis-config-generation --frappe-branch version-13 frappe-bench
+nvm use 22
+PYENV_VERSION=3.12 bench init --skip-redis-config-generation --frappe-branch version-15 frappe-bench
 cd frappe-bench
 ```
 
@@ -287,7 +268,7 @@ Sample `apps-example.json` is used by default, it installs erpnext on current st
 > You may have apps in private repos which may require ssh access. You may use SSH from your home directory on linux (configurable in docker-compose.yml).
 
 ```shell
-python installer.py  #pass --db-type postgres for postgresdb
+python installer.py --py-version 3.12 --node-version 22
 ```
 
 For command help

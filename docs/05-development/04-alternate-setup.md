@@ -45,7 +45,7 @@ source ~/.zshrc
 ## Step 2 — Clone the Repo
 
 ```bash
-git clone https://github.com/frappe/frappe_docker.git
+git clone --branch version-15 https://github.com/frappe/frappe_docker.git
 cd frappe_docker
 ```
 
@@ -168,11 +168,9 @@ You are now inside the container as the `frappe` user. All subsequent commands i
 ## Step 7 — Initialize a Bench
 
 ```bash
-bench init --skip-redis-config-generation --frappe-branch version-16 frappe-bench
+bench init --skip-redis-config-generation --frappe-branch version-15 frappe-bench
 cd frappe-bench
 ```
-
-Use `version-16` for the latest stable release. Swap for `version-15` if needed.
 
 This creates:
 

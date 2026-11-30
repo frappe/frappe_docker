@@ -185,7 +185,7 @@ bench --site mysite.com console
 Perfect for evaluating Frappe Docker without any local setup:
 
 ```bash
-git clone https://github.com/frappe/frappe_docker
+git clone --branch version-15 https://github.com/frappe/frappe_docker
 cd frappe_docker
 docker compose -f pwd.yml up -d
 
@@ -350,7 +350,7 @@ See [Fork management best practices](11-how-to/08-fork-management.md) for settin
 
 ```bash
 # Clone and run
-git clone https://github.com/frappe/frappe_docker
+git clone --branch version-15 https://github.com/frappe/frappe_docker
 cd frappe_docker
 docker compose -f pwd.yml up -d
 

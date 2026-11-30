@@ -31,9 +31,9 @@ Use this only when reusing cached application sources is acceptable. To fetch mo
   run: |
     docker build \
       --build-arg=FRAPPE_PATH=https://github.com/frappe/frappe \
-      --build-arg=FRAPPE_BRANCH=version-16 \
+      --build-arg=FRAPPE_BRANCH=version-15 \
       --secret=id=apps_json,src=apps.json \
-      --tag=custom:16 \
+      --tag=custom:15 \
       --file=images/layered/Containerfile .
 ```
 
@@ -47,10 +47,10 @@ Use a changing timestamp when each build should fetch current sources, including
   run: |
     docker build \
       --build-arg=FRAPPE_PATH=https://github.com/frappe/frappe \
-      --build-arg=FRAPPE_BRANCH=version-16 \
+      --build-arg=FRAPPE_BRANCH=version-15 \
       --build-arg=CACHE_BUST="$(date +%s)" \
       --secret=id=apps_json,src=apps.json \
-      --tag=custom:16 \
+      --tag=custom:15 \
       --file=images/layered/Containerfile .
 ```
 
@@ -64,10 +64,10 @@ Use the run ID to refresh once per workflow run while allowing builds within tha
   run: |
     docker build \
       --build-arg=FRAPPE_PATH=https://github.com/frappe/frappe \
-      --build-arg=FRAPPE_BRANCH=version-16 \
+      --build-arg=FRAPPE_BRANCH=version-15 \
       --build-arg=CACHE_BUST="$GITHUB_RUN_ID" \
       --secret=id=apps_json,src=apps.json \
-      --tag=custom:16 \
+      --tag=custom:15 \
       --file=images/layered/Containerfile .
 ```
 
@@ -81,10 +81,10 @@ Use this when the triggering commit should determine the refresh. Rebuilding tha
   run: |
     docker build \
       --build-arg=FRAPPE_PATH=https://github.com/frappe/frappe \
-      --build-arg=FRAPPE_BRANCH=version-16 \
+      --build-arg=FRAPPE_BRANCH=version-15 \
       --build-arg=CACHE_BUST="$GITHUB_SHA" \
       --secret=id=apps_json,src=apps.json \
-      --tag=custom:16 \
+      --tag=custom:15 \
       --file=images/layered/Containerfile .
 ```
 
@@ -98,9 +98,9 @@ Use this when changes to the app definition should trigger a refresh. Pin releas
   run: |
     docker build \
       --build-arg=FRAPPE_PATH=https://github.com/frappe/frappe \
-      --build-arg=FRAPPE_BRANCH=version-16 \
+      --build-arg=FRAPPE_BRANCH=version-15 \
       --build-arg=CACHE_BUST="$(sha256sum apps.json | awk '{print $1}')" \
       --secret=id=apps_json,src=apps.json \
-      --tag=custom:16 \
+      --tag=custom:15 \
       --file=images/layered/Containerfile .
 ```

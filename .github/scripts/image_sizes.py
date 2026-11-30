@@ -1,4 +1,4 @@
-"""Check image growth using registry metadata and successful main-run artifacts."""
+"""Check image growth using registry metadata and successful branch builds."""
 
 from __future__ import annotations
 
@@ -62,11 +62,13 @@ def download_report(repository: str, artifact_id: int, api=github_api) -> dict:
     return report
 
 
-def trusted_run(run: dict, repository: str, workflow: str, current_run: int) -> bool:
+def trusted_run(
+    run: dict, repository: str, workflow: str, current_run: int, *, branch: str = "main"
+) -> bool:
     return (
         run["id"] < current_run
         and run["conclusion"] == "success"
-        and run["head_branch"] == "main"
+        and run["head_branch"] == branch
         and (run.get("head_repository") or {}).get("full_name") == repository
         and run["event"] in TRUSTED_EVENTS
         and run["path"] == workflow
@@ -80,8 +82,10 @@ def find_baseline(
     version: str,
     current_run: int,
     api=github_api,
+    *,
+    branch: str = "main",
 ) -> tuple[dict | None, dict[str, int]]:
-    """Choose a completed main run, never a PR or a partially successful run."""
+    """Choose a successful run on the target branch."""
     query = urlencode({"name": artifact_name(repo, version, "amd64"), "per_page": 100})
     candidates = []
     for page in range(1, 6):
@@ -91,20 +95,20 @@ def find_baseline(
         candidates.extend(artifacts)
         if len(artifacts) < 100:
             break
-    # Artifact creation order follows completion, not the order of main pushes.
+    # Artifact creation order follows completion, not the order of branch pushes.
     # A slow older run must not replace a newer successful baseline.
     candidates.sort(key=lambda item: item["workflow_run"]["id"], reverse=True)
     for artifact in candidates:
         origin = artifact["workflow_run"]
         if (
             artifact["expired"]
-            or origin["head_branch"] != "main"
+            or origin["head_branch"] != branch
             or origin["head_repository_id"] != origin["repository_id"]
             or origin["id"] >= current_run
         ):
             continue
         run = api(f"repos/{repository}/actions/runs/{origin['id']}")
-        if not trusted_run(run, repository, workflow, current_run):
+        if not trusted_run(run, repository, workflow, current_run, branch=branch):
             continue
         siblings = api(
             f"repos/{repository}/actions/runs/{run['id']}/artifacts?per_page=100"
@@ -141,16 +145,22 @@ def validate_identity(report: dict, repo: str, version: str, arch: str) -> None:
 
 def prepare(args) -> None:
     repository = os.environ["GITHUB_REPOSITORY"]
+    branch = os.environ.get("GITHUB_BASE_REF") or os.environ.get("GITHUB_REF_NAME", "main")
     workflow = os.environ["GITHUB_WORKFLOW_REF"].split("@", 1)[0]
     workflow = workflow.removeprefix(f"{repository}/")
     baseline, ids = find_baseline(
-        repository, workflow, args.repo, args.version, int(os.environ["GITHUB_RUN_ID"])
+        repository,
+        workflow,
+        args.repo,
+        args.version,
+        int(os.environ["GITHUB_RUN_ID"]),
+        branch=branch,
     )
     if os.environ["GITHUB_EVENT_NAME"] == "pull_request" and baseline:
         frappe_version = baseline["inputs"]["frappe_version"]
         erpnext_version = baseline["inputs"]["erpnext_version"]
         print(
-            f"Using application versions from main run {baseline['source']['run_id']}"
+            f"Using application versions from {branch} run {baseline['source']['run_id']}"
         )
     else:
         frappe_version = get_latest_tag("frappe", args.version)
@@ -166,7 +176,7 @@ def prepare(args) -> None:
         for key, value in outputs.items():
             output.write(f"{key}={value}\n")
     if not baseline:
-        print("No retained successful main baseline; this run will report sizes only.")
+        print(f"No retained successful baseline on {branch}. Reporting sizes only.")
 
 
 def registry_json(url: str) -> dict:
@@ -246,7 +256,7 @@ def compare(
         "",
     ]
     if baseline:
-        lines += [f"Baseline: successful main run {baseline['source']['run_id']}.", ""]
+        lines += [f"Baseline: successful branch run {baseline['source']['run_id']}.", ""]
         if report["inputs"] != baseline["inputs"]:
             lines += [
                 "Build inputs changed; the delta also includes application or dependency growth.",
@@ -256,8 +266,8 @@ def compare(
             ]
     else:
         lines += [
-            "**No retained successful main baseline.** Sizes are reported; the next successful",
-            "main build supplies a baseline automatically.",
+            "**No retained successful baseline.** This run reports sizes.",
+            "The next successful build on the target branch supplies a baseline.",
             "",
         ]
     lines += [

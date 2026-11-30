@@ -4,10 +4,7 @@
   <p>Docker images and orchestration for Frappe applications.</p>
   <p>
     <a href="https://github.com/frappe/frappe_docker/actions/workflows/core-build-stable.yml">
-      <img src="https://img.shields.io/github/actions/workflow/status/frappe/frappe_docker/core-build-stable.yml?branch=main&label=Build%20Stable" alt="Build Stable" />
-    </a>
-    <a href="https://github.com/frappe/frappe_docker/actions/workflows/core-build-develop.yml">
-      <img src="https://img.shields.io/github/actions/workflow/status/frappe/frappe_docker/core-build-develop.yml?branch=main&label=Build%20Develop" alt="Build Develop" />
+      <img src="https://img.shields.io/github/actions/workflow/status/frappe/frappe_docker/core-build-stable.yml?branch=version-15&label=Build%20Stable" alt="Build Stable" />
     </a>
     <a href="https://frappe.github.io/frappe_docker/">
       <img src="https://img.shields.io/badge/Docs-Open%20Site-0A7EA4" alt="Docs" />
@@ -17,7 +14,7 @@
 
 ## What is this?
 
-This repository is the official container setup for Frappe applications.
+This is the Frappe 15 maintenance branch of the official Frappe container setup.
 
 It provides Docker images, Compose configurations, and documentation for running Frappe applications, including ERPNext, CRM, Helpdesk, and other Frappe apps, in containers.
 
@@ -90,7 +87,7 @@ The fastest way to try Frappe locally is with the single-file demo setup in `pwd
 First clone the repo:
 
 ```sh
-git clone https://github.com/frappe/frappe_docker
+git clone --branch version-15 https://github.com/frappe/frappe_docker
 cd frappe_docker
 ```
 

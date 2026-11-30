@@ -82,8 +82,8 @@ def get_args_parser():
         "--frappe-branch",
         action="store",
         type=str,
-        help="frappe repo to use, default: version-16",  # noqa: E501
-        default="version-16",
+        help="Frappe branch to use, default: version-15",  # noqa: E501
+        default="version-15",
     )
     parser.add_argument(
         "-p",

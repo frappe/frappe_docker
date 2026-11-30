@@ -33,7 +33,8 @@ jobs:
       app_name: crm
       app_repo: acme/crm
       app_ref: develop
-      frappe_ref: version-16
+      frappe_ref: version-15
+      builder_ref: version-15
       frappe_image_prefix: ghcr.io/frappe
       image_name: ghcr.io/acme/crm
       image_tag: develop
@@ -49,8 +50,8 @@ What happens:
 2. apps.json is generated from acme/crm + develop
 3. the workflow builds images/layered/Containerfile
 4. layered uses:
-   - ghcr.io/frappe/build:version-16
-   - ghcr.io/frappe/base:version-16
+   - ghcr.io/frappe/build:version-15
+   - ghcr.io/frappe/base:version-15
 5. CRM is installed
 6. the final image is pushed to ghcr.io/acme/crm:develop
 ```
@@ -90,7 +91,8 @@ jobs:
       app_name: crm
       app_repo: acme/crm
       app_ref: develop
-      frappe_ref: version-16
+      frappe_ref: version-15
+      builder_ref: version-15
       frappe_image_prefix: frappe
       image_name: acme/crm
       image_tag: develop
@@ -104,5 +106,5 @@ jobs:
 
 In this case:
 
-- shared images are pulled from `frappe/base:version-16` and `frappe/build:version-16`
+- shared images are pulled from `frappe/base:version-15` and `frappe/build:version-15`
 - the final image is pushed to Docker Hub as `acme/crm:develop`

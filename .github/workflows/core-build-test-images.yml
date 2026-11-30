@@ -32,7 +32,7 @@ on:
       accept_image_growth:
         type: boolean
         default: false
-        description: Warn when images exceed growth limits in a manual run on main
+        description: Warn when images exceed growth limits in a manual run on version-15
     outputs:
       frappe_version:
         description: "Resolved frappe image tag"
@@ -44,7 +44,6 @@ on:
 permissions:
   actions: read
   contents: read
-  security-events: write
 
 jobs:
   resolve:
@@ -90,7 +89,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Download successful main size baseline
+      - name: Download successful branch size baseline
         run: python3 .github/scripts/image_sizes.py download --artifact-id "$BASELINE_ARTIFACT_ID" --output image-size-baseline.json
         env:
           GH_TOKEN: ${{ github.token }}
@@ -139,7 +138,7 @@ jobs:
           APP_REPO: ${{ inputs.repo }}
           RELEASE_LINE: ${{ inputs.version }}
           IMAGE_ARCH: ${{ matrix.arch }}
-          ACCEPT_IMAGE_GROWTH: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.accept_image_growth }}
+          ACCEPT_IMAGE_GROWTH: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/version-15' && inputs.accept_image_growth }}
 
       - name: Create Trivy report directory
         run: mkdir -p trivy-results
@@ -245,22 +244,6 @@ jobs:
                   summary.write("\n")
           PY
 
-      - name: Upload v16 amd64 build results to code scanning on main
-        if: >-
-          ${{
-            always() &&
-            inputs.version == '16' &&
-            matrix.arch == 'amd64' &&
-            github.ref == 'refs/heads/main' &&
-            github.event_name == 'push' &&
-            hashFiles('trivy-results/build.sarif') != ''
-          }}
-        continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: trivy-results/build.sarif
-          category: trivy-v16-amd64-build
-
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
@@ -274,7 +257,7 @@ jobs:
       - name: Test
         run: venv/bin/pytest --color=yes
 
-      # Failed runs retain a report for review, but only a fully successful main
+      # Failed runs retain a report for review, but only a fully successful branch
       # workflow run can be selected as a future baseline.
       - name: Save image size report
         if: ${{ always() && hashFiles('report.json') != '' }}

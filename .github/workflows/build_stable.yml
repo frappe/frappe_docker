@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       accept_image_growth:
-        description: Allow images to exceed size limits for this run on main
+        description: Allow images to exceed size limits for this run on version-15
         type: boolean
         default: false
 
@@ -15,7 +15,4 @@ jobs:
       accept_image_growth: ${{ inputs.accept_image_growth }}
     permissions:
       actions: read
-      contents: write
-      packages: write
-      security-events: write
-    secrets: inherit
+      contents: read

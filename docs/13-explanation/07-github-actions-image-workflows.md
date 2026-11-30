@@ -8,6 +8,10 @@ The image pipeline separates shared core images from downstream app images. This
 
 For caller instructions, see [Build app images with GitHub Actions](../11-how-to/09-build-app-images-with-github-actions.md). The [app build workflow reference](../12-reference/02-app-build-workflow.md) defines the caller inputs, secrets, and permissions.
 
+During the v15 rollout, `version-15` runs the stable build and tests against a
+local CI registry. Published images continue to come from `main`. The publishing
+flow below describes `main`.
+
 ## Workflow roles
 
 The current workflow layout is:
@@ -25,7 +29,7 @@ They decide when the core image pipeline runs.
 
 - resolves the image versions for the requested release line
 - builds the shared core images into a local registry
-- compares image growth with a successful earlier `main` build
+- compares image growth with a successful earlier build on the target branch
 - scans the locally built images with Trivy
 - runs the test suite against those images
 
@@ -140,7 +144,7 @@ runtime image can add its files to another layer. Counting layers alone does not
 show how much data each instruction adds.
 
 The core pipeline therefore compares compressed layer sizes with a report from a
-successful earlier `main` run and shows the largest layers with their build
+successful earlier run on the target branch and shows the largest layers with their build
 instructions. Reusing measurements from existing builds keeps the comparison
 automatic without adding a second reference build. PR and failed-run reports
 cannot become baselines. Release lines and architectures have separate baselines,
