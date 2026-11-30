@@ -8,11 +8,7 @@ on:
   pull_request:
     branches:
       - version-15
-
-  push:
-    branches:
-      - version-15
-    paths:
+    paths: &stable_image_paths
       - images/production/**
       - resources/core/**
       - docker-bake.hcl
@@ -24,8 +20,15 @@ on:
       - .github/workflows/core-build-stable.yml
       - .github/workflows/core-build-test-images.yml
       - .github/workflows/core-publish-images.yml
-      - .github/scripts/**
+      - .github/scripts/get_latest_tags.py
+      - .github/scripts/image_sizes.py
+      - .github/scripts/stable_image_release.py
       - .github/image-size-policy.json
+
+  push:
+    branches:
+      - version-15
+    paths: *stable_image_paths
 
   workflow_dispatch:
     inputs:

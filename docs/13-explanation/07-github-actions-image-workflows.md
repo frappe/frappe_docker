@@ -14,9 +14,11 @@ Each stable release uses the Docker files, workflows, and tests from its own
 branch. The default branch handles upstream dispatches and scheduled release
 checks. It dispatches v15 with `ref: version-15` and handles v16 on `main`.
 
-PRs targeting `version-15` build and test the proposed merge. A stable branch
-run resolves Frappe and ERPNext versions and builds when its published inputs
-differ. Publishing and example updates use the versions resolved by that run.
+The stable workflow builds and tests the proposed merge when a v15 PR changes
+core image recipes, Compose config, or integration tests. Lint runs on every v15
+PR. A stable branch run resolves Frappe and ERPNext versions and builds when
+its published inputs differ. Publishing and example updates use the versions
+resolved by that run.
 A failed or incomplete publication is eligible on the next scheduled check.
 
 ### Enable v15 publishing
