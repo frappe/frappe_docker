@@ -10,7 +10,7 @@ services:
   db:
     image: postgres:15.17
     restart: unless-stopped
-    command: []
+    command: ["postgres"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
