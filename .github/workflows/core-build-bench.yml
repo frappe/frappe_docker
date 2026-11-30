@@ -1,0 +1,29 @@
+name: Core / Build Bench
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches:
+      - version-15
+    paths:
+      - images/bench/**
+      - docker-bake.hcl
+      - .github/workflows/core-build-bench.yml
+
+  workflow_dispatch:
+
+jobs:
+  build:
+    if: ${{ github.ref == 'refs/heads/version-15' || github.base_ref == 'version-15' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build and test Bench
+        uses: docker/bake-action@v7.5.0
+        with:
+          source: .
+          files: docker-bake.hcl
+          targets: bench-test

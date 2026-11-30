@@ -133,7 +133,7 @@ Follow the [repository versioning policy](docs/12-reference/01-repository-versio
 
 # Frappe and ERPNext updates
 
-Open v15 fixes and backports against `version-15`. CI builds and tests both architectures. During the branch rollout, upstream releases and shared image publishing are handled by `main`.
+Open v15 fixes and backports against `version-15`. CI builds and tests both architectures. Upstream release dispatches enter through `main`. The stable workflow on `version-15` owns its v15 images, and `main` publishes the shared Bench image.
 
 # Maintenance
 

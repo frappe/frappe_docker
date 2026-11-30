@@ -33,7 +33,21 @@ on:
         type: boolean
         default: false
         description: Warn when images exceed growth limits in a manual run on version-15
+      stable_release:
+        description: Compare the resolved stable release with existing images
+        type: boolean
+        default: false
+      force_rebuild:
+        description: Rebuild a stable release even when its images are current
+        type: boolean
+        default: false
     outputs:
+      publish_needed:
+        description: Whether the stable images need to be published
+        value: ${{ jobs.resolve.outputs.publish_needed }}
+      release_key:
+        description: Fingerprint of the stable image build inputs
+        value: ${{ jobs.resolve.outputs.release_key }}
       frappe_version:
         description: "Resolved frappe image tag"
         value: ${{ jobs.resolve.outputs.frappe_version }}
@@ -50,6 +64,8 @@ jobs:
     name: Resolve Versions
     runs-on: ubuntu-latest
     outputs:
+      publish_needed: ${{ steps.stable_release.outputs.publish_needed }}
+      release_key: ${{ steps.stable_release.outputs.release_key }}
       frappe_version: ${{ steps.resolve.outputs.frappe_version }}
       erpnext_version: ${{ steps.resolve.outputs.erpnext_version }}
       baseline_artifacts: ${{ steps.resolve.outputs.baseline_artifacts }}
@@ -65,7 +81,27 @@ jobs:
           APP_REPO: ${{ inputs.repo }}
           RELEASE_LINE: ${{ inputs.version }}
 
+      - name: Check published stable images
+        if: ${{ inputs.stable_release }}
+        id: stable_release
+        run: |
+          args=()
+          if [[ "$FORCE_REBUILD" == "true" ]]; then
+            args+=(--force-rebuild)
+          fi
+          python3 .github/scripts/stable_image_release.py "${args[@]}"
+        env:
+          RELEASE_LINE: ${{ inputs.version }}
+          FRAPPE_VERSION: ${{ steps.resolve.outputs.frappe_version }}
+          ERPNEXT_VERSION: ${{ steps.resolve.outputs.erpnext_version }}
+          PYTHON_VERSION: ${{ inputs.python_version }}
+          NODE_VERSION: ${{ inputs.node_version }}
+          DEBIAN_BASE: ${{ inputs.debian_base }}
+          INSTALL_WKHTMLTOPDF: ${{ inputs.install_wkhtmltopdf }}
+          FORCE_REBUILD: ${{ inputs.force_rebuild }}
+
   build:
+    if: ${{ needs.resolve.outputs.publish_needed != 'false' }}
     name: Build (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     needs: resolve

@@ -8,10 +8,27 @@ The image pipeline separates shared core images from downstream app images. This
 
 For caller instructions, see [Build app images with GitHub Actions](../11-how-to/09-build-app-images-with-github-actions.md). The [app build workflow reference](../12-reference/02-app-build-workflow.md) defines the caller inputs, secrets, and permissions.
 
-During the v15 rollout, run **Core / Build Stable** on `version-15` to build and
-test images against a local CI registry. Upstream release dispatches through
-`build_stable.yml` still target `main`. The publishing flow below describes
-`main`.
+## Stable release lines
+
+Each stable release uses the Docker files, workflows, and tests from its own
+branch. The default branch handles upstream dispatches and scheduled release
+checks. It dispatches v15 with `ref: version-15` and handles v16 on `main`.
+
+PRs targeting `version-15` build and test the proposed merge. A stable branch
+run resolves Frappe and ERPNext versions and builds when its published inputs
+differ. Publishing and example updates use the versions resolved by that run.
+A failed or incomplete publication is eligible on the next scheduled check.
+
+### Enable v15 publishing
+
+Merge the branch-local workflow and the default-branch routing changes. Let any
+old v15 publishes on `main` finish, then set the repository Actions variable
+`V15_PUBLISH_ENABLED` to `true`. Use **Core / Build Stable** on `version-15` to
+verify the first release. Clearing the variable pauses v15 publishing.
+
+The example updater opens a PR on the release branch. Enable GitHub Actions
+to create PRs or supply a repository bot token as `RELEASE_PR_TOKEN`. The token
+must be able to push the example update branch and open a pull request.
 
 ## Workflow roles
 
