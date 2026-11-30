@@ -8,9 +8,10 @@ The image pipeline separates shared core images from downstream app images. This
 
 For caller instructions, see [Build app images with GitHub Actions](../11-how-to/09-build-app-images-with-github-actions.md). The [app build workflow reference](../12-reference/02-app-build-workflow.md) defines the caller inputs, secrets, and permissions.
 
-During the v15 rollout, `version-15` runs the stable build and tests against a
-local CI registry. Published images continue to come from `main`. The publishing
-flow below describes `main`.
+During the v15 rollout, run **Core / Build Stable** on `version-15` to build and
+test images against a local CI registry. Upstream release dispatches through
+`build_stable.yml` still target `main`. The publishing flow below describes
+`main`.
 
 ## Workflow roles
 

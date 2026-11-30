@@ -5,12 +5,6 @@ permissions:
   contents: read
 
 on:
-  workflow_call:
-    inputs:
-      accept_image_growth:
-        type: boolean
-        default: false
-
   pull_request:
     branches:
       - version-15
