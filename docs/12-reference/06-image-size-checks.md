@@ -101,7 +101,7 @@ including when the size check or a later step fails.
 
 | Run type | Artifact name                                                           |
 | -------- | ----------------------------------------------------------------------- |
-| Branch  | `image-sizes-<repo>-<release-line>-<architecture>`                       |
+| Branch   | `image-sizes-<repo>-<release-line>-<architecture>`                      |
 | PR       | `image-sizes-pr-<repo>-<release-line>-<architecture>-attempt-<attempt>` |
 
 For the existing core matrix, `<repo>` is `erpnext`. Each report records its source

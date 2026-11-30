@@ -145,7 +145,9 @@ def validate_identity(report: dict, repo: str, version: str, arch: str) -> None:
 
 def prepare(args) -> None:
     repository = os.environ["GITHUB_REPOSITORY"]
-    branch = os.environ.get("GITHUB_BASE_REF") or os.environ.get("GITHUB_REF_NAME", "main")
+    branch = os.environ.get("GITHUB_BASE_REF") or os.environ.get(
+        "GITHUB_REF_NAME", "main"
+    )
     workflow = os.environ["GITHUB_WORKFLOW_REF"].split("@", 1)[0]
     workflow = workflow.removeprefix(f"{repository}/")
     baseline, ids = find_baseline(
@@ -256,7 +258,10 @@ def compare(
         "",
     ]
     if baseline:
-        lines += [f"Baseline: successful branch run {baseline['source']['run_id']}.", ""]
+        lines += [
+            f"Baseline: successful branch run {baseline['source']['run_id']}.",
+            "",
+        ]
         if report["inputs"] != baseline["inputs"]:
             lines += [
                 "Build inputs changed; the delta also includes application or dependency growth.",
