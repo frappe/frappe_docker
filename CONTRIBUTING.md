@@ -133,7 +133,7 @@ Follow the [repository versioning policy](docs/12-reference/01-repository-versio
 
 # Frappe and ERPNext updates
 
-Upstream releases and the daily stable check enter through `main`. It
+Upstream releases and the weekly stable refresh enter through `main`. It
 publishes v16 and dispatches publishing to `version-15` for v15.
 
 For a shared fix, add the `backport-v15` label before or after merging the PR

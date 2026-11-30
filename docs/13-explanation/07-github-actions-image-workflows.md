@@ -10,16 +10,15 @@ For caller instructions, see [Build app images with GitHub Actions](../11-how-to
 
 ## Stable release lines
 
-`main` accepts the existing Frappe and ERPNext release dispatches and checks
-for stable releases daily. It runs v16 locally and dispatches v15 with
+`main` accepts the existing Frappe and ERPNext release dispatches and refreshes
+stable images weekly. It runs v16 locally and dispatches v15 with
 `ref: version-15`. Each release line builds, tests, and publishes from its own
 checkout. PRs build and test the proposed merge on the target branch.
 
-Stable runs compare the two upstream versions and the Docker build inputs
-with the annotations on the published image tags. The check covers the version
-and major aliases in Docker Hub and GHCR. If a publish fails partway, the
-next check can rebuild and complete it. Use **Force rebuild** to refresh OS
-packages or base images when the application versions and recipes match.
+The weekly run builds the latest stable app tags and publishes after tests
+pass. It also refreshes base images and install-time dependencies while the
+app tags stay the same. Upstream release requests, relevant branch pushes, and
+manual dispatches can publish between weekly runs.
 
 ### v15 publishing cutover
 

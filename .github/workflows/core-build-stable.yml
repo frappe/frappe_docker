@@ -12,9 +12,6 @@ on:
       accept_image_growth:
         type: boolean
         default: false
-      force_rebuild:
-        type: boolean
-        default: false
 
   pull_request:
     branches:
@@ -36,8 +33,6 @@ on:
       - .github/scripts/image_sizes.py
       - .github/scripts/test_image_sizes.py
       - .github/scripts/get_latest_tags.py
-      - .github/scripts/stable_image_release.py
-      - .github/scripts/test_stable_image_release.py
       - .github/image-size-policy.json
 
   push:
@@ -60,24 +55,18 @@ on:
       - .github/scripts/image_sizes.py
       - .github/scripts/test_image_sizes.py
       - .github/scripts/get_latest_tags.py
-      - .github/scripts/stable_image_release.py
-      - .github/scripts/test_stable_image_release.py
       - .github/image-size-policy.json
 
   # Also support callers that use repository_dispatch.
   repository_dispatch:
 
   schedule:
-    - cron: "47 3 * * *"
+    - cron: "47 3 * * 0"
 
   workflow_dispatch:
     inputs:
       accept_image_growth:
         description: Allow images to exceed size limits for this run on main
-        type: boolean
-        default: false
-      force_rebuild:
-        description: Rebuild and publish even when the stable images are current
         type: boolean
         default: false
 
@@ -101,12 +90,10 @@ jobs:
       - name: Dispatch v15 release
         env:
           GH_TOKEN: ${{ github.token }}
-          FORCE_REBUILD: ${{ inputs.force_rebuild == true }}
           ACCEPT_IMAGE_GROWTH: ${{ inputs.accept_image_growth == true }}
         run: |
           gh workflow run core-build-stable.yml --repo "$GITHUB_REPOSITORY" \
-            --ref version-15 -f "force_rebuild=$FORCE_REBUILD" \
-            -f "accept_image_growth=$ACCEPT_IMAGE_GROWTH"
+            --ref version-15 -f "accept_image_growth=$ACCEPT_IMAGE_GROWTH"
 
   v16_test:
     uses: ./.github/workflows/core-build-test-images.yml
@@ -116,18 +103,15 @@ jobs:
       python_version: "3.14"
       node_version: "24"
       accept_image_growth: ${{ inputs.accept_image_growth == true }}
-      stable_release: ${{ github.repository == 'frappe/frappe_docker' && github.ref == 'refs/heads/main' }}
-      force_rebuild: ${{ inputs.force_rebuild == true || inputs.accept_image_growth == true }}
 
   v16_publish:
-    if: ${{ needs.v16_test.outputs.publish_needed == 'true' }}
+    if: ${{ github.repository == 'frappe/frappe_docker' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     needs: v16_test
     uses: ./.github/workflows/core-publish-images.yml
     with:
       repo: erpnext
       frappe_version: ${{ needs.v16_test.outputs.frappe_version }}
       erpnext_version: ${{ needs.v16_test.outputs.erpnext_version }}
-      release_key: ${{ needs.v16_test.outputs.release_key }}
       python_version: "3.14"
       node_version: "24"
     secrets:
@@ -137,9 +121,6 @@ jobs:
   update_versions:
     name: Update example.env and pwd.yml
     runs-on: ubuntu-latest
-    if: >-
-      ${{ !failure() && !cancelled() &&
-        (needs.v16_publish.result == 'success' || needs.v16_test.outputs.publish_needed == 'false') }}
     needs: [v16_test, v16_publish]
     permissions:
       contents: write
@@ -178,8 +159,6 @@ jobs:
 
   test_helm_release:
     name: Test Helm release dependencies
-    if: ${{ github.event_name == 'pull_request' || needs.v16_test.outputs.publish_needed != '' }}
-    needs: v16_test
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -210,12 +189,6 @@ jobs:
   release_helm:
     name: Release Helm
     runs-on: ubuntu-latest
-    if: >-
-      ${{ !failure() && !cancelled() &&
-        github.repository == 'frappe/frappe_docker' &&
-        github.ref == 'refs/heads/main' &&
-        needs.test_helm_release.result == 'success' &&
-        (needs.v16_publish.result == 'success' || needs.v16_test.outputs.publish_needed == 'false') }}
     needs: [v16_test, v16_publish, test_helm_release]
 
     steps:
