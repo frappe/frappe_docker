@@ -151,7 +151,7 @@ If your site is named `example.com` and you access it via that domain, no need t
 | ---------------- | ------------------------------ | --------------------- | ------------------------------------------------------- |
 | `CUSTOM_IMAGE`   | Custom Docker image repository | Frappe official image | Leave empty to use default                              |
 | `CUSTOM_TAG`     | Custom Docker image tag        | Latest stable         | Corresponds to `FRAPPE_VERSION`                         |
-| `PULL_POLICY`    | Image pull behavior            | `always`              | Options: `always`, `never`, `if-not-present`            |
+| `PULL_POLICY`    | Image pull behavior            | `always`              | Options: `always`, `never`, `missing`, `if_not_present` |
 | `RESTART_POLICY` | Container restart behavior     | `unless-stopped`      | Options: `no`, `always`, `unless-stopped`, `on-failure` |
 
 ---
