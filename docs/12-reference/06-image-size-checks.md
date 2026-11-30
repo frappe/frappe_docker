@@ -14,7 +14,7 @@ policy, baseline selection, and reports. For the pipeline design, see the
 | Property       | Value                                                                                                            |
 | -------------- | ---------------------------------------------------------------------------------------------------------------- |
 | Images         | `base`, `build`, and `erpnext`, measured separately                                                              |
-| Release lines  | `15`, `16`, and `develop`                                                                                        |
+| Release lines  | `15`                                                                                                             |
 | Architectures  | `linux/amd64` and `linux/arm64`, with separate baselines                                                         |
 | Size metric    | Sum of compressed filesystem layer sizes from the registry manifest                                              |
 | Included bytes | Every filesystem layer, including inherited base layers                                                          |
@@ -46,26 +46,25 @@ Limits must be non-negative, finite numbers.
 
 ### Accept image growth for one run
 
-In GitHub Actions, open a stable or develop build workflow, choose **Run workflow**
-on `main`, and enable **Allow images to exceed size limits for this run on main**.
+In **Core / Build Stable**, choose **Run workflow** on `version-15` and enable
+**Allow images to exceed size limits for this run on version-15**.
 
 The size check records growth above the limits as a warning and marks it
 **Accepted** in the job summary for every affected image, release line, and
 architecture in the run. Measurements must still succeed, and integration tests
-must pass before publishing. Automatic runs continue to enforce the limits.
+must pass. Automatic runs continue to enforce the limits.
 
 After a successful run, its size report becomes eligible as the baseline for the
-same workflow. Use **Core / Build Stable** or **Core / Build Develop** to update
-the baseline for the corresponding automated builds.
+same workflow and branch.
 
 ## Baseline selection
 
 Baseline candidates are reports from earlier workflow runs. A candidate must meet
 all these conditions:
 
-- The entire workflow run completed successfully on `main`.
+- The entire workflow run completed successfully on `version-15`.
 - The run belongs to the same repository and uses the same calling workflow.
-- The event is `push`, `repository_dispatch`, `schedule`, or `workflow_dispatch`.
+- The run comes from a push or a manual run on `version-15`.
 - Reports for both architectures exist and have not expired.
 - The report matches the requested image type, release line, and architecture.
 
@@ -74,15 +73,13 @@ measurements. Lookup examines up to 500 recent baseline artifacts and selects by
 workflow run ID, so an older run finishing late does not replace a newer successful
 baseline.
 
-Successful image builds triggered by relevant pushes to `main`, upstream releases,
-and the existing develop schedule make new reports eligible automatically.
-Pushes that do not trigger image builds need no new measurements. Generated
-measurements are not committed to Git, and no manual baseline update is required.
+Successful image builds on `version-15` make new reports eligible automatically.
+GitHub Actions stores the measurements as workflow artifacts.
 
 ### Initial rollout and expiration
 
 Reports are retained for 90 days. When no eligible retained baseline exists, CI
-reports sizes without a numerical comparison. The next successful `main` build
+reports sizes without a numerical comparison. The next successful `version-15` build
 supplies a baseline automatically.
 
 API and download failures fail the check rather than silently discarding an
@@ -90,8 +87,8 @@ existing baseline.
 
 ## Version selection
 
-PR builds use the Frappe and ERPNext tags recorded in the selected baseline. Main
-and release builds continue resolving the latest application versions.
+PR builds use the Frappe and ERPNext tags recorded in the selected baseline. Push and
+manual builds resolve the latest v15 application versions.
 
 When recorded build inputs change, the summary shows the previous and current
 values; growth limits still apply. Moving `develop` refs, mutable base images, and
@@ -104,7 +101,7 @@ including when the size check or a later step fails.
 
 | Run type | Artifact name                                                           |
 | -------- | ----------------------------------------------------------------------- |
-| Main     | `image-sizes-<repo>-<release-line>-<architecture>`                      |
+| Branch   | `image-sizes-<repo>-<release-line>-<architecture>`                      |
 | PR       | `image-sizes-pr-<repo>-<release-line>-<architecture>-attempt-<attempt>` |
 
 For the existing core matrix, `<repo>` is `erpnext`. Each report records its source
@@ -116,8 +113,8 @@ changes, layer counts, results, and the ten largest layers per image with their
 build instructions. Failed runs retain their reports for review but cannot become
 baselines.
 
-For pull requests, GitHub Actions posts a build report when a Stable build
-finishes. The report shows the Docker Bake step duration and compressed
+The default-branch reporter posts build reports on PRs targeting `main`.
+For `version-15` PRs, use the Actions job summaries and artifacts. The report shows the Docker Bake step duration and compressed
 sizes by release line and architecture alongside the same successful `main`
 baseline used in the Actions size summary. Each row also shows the outcome of
 the full build-and-test job. The comment links to the baseline

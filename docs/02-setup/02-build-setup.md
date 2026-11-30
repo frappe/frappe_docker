@@ -21,7 +21,7 @@ The Containerfiles select the stable Dockerfile frontend with `# syntax=docker/d
 # Clone this repo
 
 ```bash
-git clone https://github.com/frappe/frappe_docker
+git clone --branch version-15 https://github.com/frappe/frappe_docker
 cd frappe_docker
 ```
 
@@ -35,11 +35,11 @@ To include custom apps in your image, create an `apps.json` file in the reposito
 [
   {
     "url": "https://github.com/frappe/erpnext",
-    "branch": "version-16"
+    "branch": "version-15"
   },
   {
     "url": "https://github.com/frappe/hrms",
-    "branch": "version-16"
+    "branch": "version-15"
   },
   {
     "url": "https://github.com/frappe/helpdesk",
@@ -62,9 +62,9 @@ Choose the appropriate build command based on your container runtime and desired
 docker build \
  --no-cache \
  --build-arg=FRAPPE_PATH=https://github.com/frappe/frappe \
- --build-arg=FRAPPE_BRANCH=version-16 \
+ --build-arg=FRAPPE_BRANCH=version-15 \
  --secret=id=apps_json,src=apps.json \
- --tag=custom:16 \
+ --tag=custom:15 \
  --file=images/layered/Containerfile .
 ```
 
@@ -74,9 +74,9 @@ docker build \
 podman build \
  --no-cache \
  --build-arg=FRAPPE_PATH=https://github.com/frappe/frappe \
- --build-arg=FRAPPE_BRANCH=version-16 \
+ --build-arg=FRAPPE_BRANCH=version-15 \
  --secret=id=apps_json,src=apps.json \
- --tag=custom:16 \
+ --tag=custom:15 \
  --file=images/layered/Containerfile .
 ```
 
@@ -92,14 +92,14 @@ To choose and configure when a CI build fetches fresh application sources, follo
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | **Frappe Framework** |                                                                                                                               |
 | FRAPPE_PATH          | Repository URL for Frappe framework source code. Defaults to <https://github.com/frappe/frappe>                               |
-| FRAPPE_BRANCH        | Branch to use for Frappe framework. Defaults to version-16                                                                    |
+| FRAPPE_BRANCH        | Branch to use for Frappe framework. Defaults to version-15                                                                    |
 | **Custom Apps**      |                                                                                                                               |
 | CACHE_BUST           | Can be used to invalidate the cached layer. See [Build cache reference](../12-reference/04-build-cache.md#cache-invalidation) |
 | (secret) apps_json   | Passed via `--secret=id=apps_json,src=apps.json`. Never use `--build-arg` for this file.                                      |
 | **Dependencies**     |                                                                                                                               |
 | PYTHON_VERSION       | Python version for the base image                                                                                             |
 | NODE_VERSION         | Node.js version                                                                                                               |
-| DEBIAN_BASE          | Debian base version for base, custom, and bench images, defaults to `trixie` (`bookworm` for v15)                             |
+| DEBIAN_BASE          | Debian base version for base and custom images, defaults to `bookworm`                                                        |
 | INSTALL_WKHTMLTOPDF  | Include wkhtmltopdf, defaults to `true`. See the [deprecation plan](../13-explanation/09-wkhtmltopdf-deprecation.md).         |
 | WKHTMLTOPDF_VERSION  | wkhtmltopdf version                                                                                                           |
 | WKHTMLTOPDF_DISTRO   | use the specified distro for debian package. Default is `bookworm`                                                            |

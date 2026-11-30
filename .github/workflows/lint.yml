@@ -3,10 +3,10 @@ name: Lint
 on:
   push:
     branches:
-      - main
+      - version-15
   pull_request:
     branches:
-      - main
+      - version-15
 
 jobs:
   lint:

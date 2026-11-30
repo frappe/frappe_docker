@@ -137,13 +137,24 @@ class BaselineTests(unittest.TestCase):
             return {"artifacts": self.artifacts[:1]}
         self.fail(f"Unexpected API call: {endpoint}")
 
-    def find(self):
-        return sizes.find_baseline(REPOSITORY, WORKFLOW, "erpnext", "16", 20, self.api)
+    def find(self, *, branch="main"):
+        return sizes.find_baseline(
+            REPOSITORY, WORKFLOW, "erpnext", "16", 20, self.api, branch=branch
+        )
 
     def test_successful_main_run_provides_both_architectures(self):
         baseline, ids = self.find()
         self.assertEqual(baseline["source"]["run_id"], 10)
         self.assertEqual(ids, {"amd64": 101, "arm64": 102})
+
+    def test_baseline_stays_on_the_target_branch(self):
+        self.assertEqual(self.find(branch="version-15"), (None, {}))
+        self.run["head_branch"] = "version-15"
+        for artifact in self.artifacts:
+            artifact["workflow_run"]["head_branch"] = "version-15"
+        _, ids = self.find(branch="version-15")
+        self.assertEqual(ids, {"amd64": 101, "arm64": 102})
+        self.assertEqual(self.find(), (None, {}))
 
     def test_failed_pr_wrong_branch_repository_and_workflow_are_rejected(self):
         for change in (
@@ -238,17 +249,20 @@ class BaselineTests(unittest.TestCase):
                 "GITHUB_WORKFLOW_REF": f"{REPOSITORY}/{WORKFLOW}@refs/pull/1/merge",
                 "GITHUB_RUN_ID": "20",
                 "GITHUB_EVENT_NAME": "pull_request",
+                "GITHUB_BASE_REF": "version-15",
+                "GITHUB_REF_NAME": "1/merge",
                 "GITHUB_OUTPUT": str(output),
             }
             with (
                 patch.dict(os.environ, environment),
                 patch.object(
                     sizes, "find_baseline", return_value=(report(), {"amd64": 101})
-                ),
+                ) as find_baseline,
                 patch.object(sizes, "get_latest_tag") as resolve,
             ):
                 sizes.prepare(argparse.Namespace(repo="erpnext", version="16"))
                 resolve.assert_not_called()
+                self.assertEqual(find_baseline.call_args.kwargs["branch"], "version-15")
             self.assertIn("frappe_version=v16.52.0\n", output.read_text())
             self.assertIn("erpnext_version=v16.51.1\n", output.read_text())
 

@@ -3,66 +3,51 @@ name: Core / Build Stable
 permissions:
   actions: read
   contents: read
-  packages: write
-  security-events: write
 
 on:
-  workflow_call:
-    inputs:
-      accept_image_growth:
-        type: boolean
-        default: false
-
   pull_request:
     branches:
-      - main
-    paths:
+      - version-15
+    paths: &stable_image_paths
       - images/production/**
+      - resources/core/**
+      - docker-bake.hcl
+      - .dockerignore
+      - compose.yaml
       - overrides/**
       - tests/**
-      - compose.yaml
-      - docker-bake.hcl
-      - example.env
+      - requirements-test.txt
       - .github/workflows/core-build-stable.yml
       - .github/workflows/core-build-test-images.yml
       - .github/workflows/core-publish-images.yml
-      - .github/helm-release/**
-      - .github/scripts/image_sizes.py
-      - .github/scripts/test_image_sizes.py
       - .github/scripts/get_latest_tags.py
+      - .github/scripts/image_sizes.py
+      - .github/scripts/stable_image_release.py
       - .github/image-size-policy.json
 
   push:
     branches:
-      - main
-    paths:
-      - images/production/**
-      - overrides/**
-      - tests/**
-      - compose.yaml
-      - docker-bake.hcl
-      - example.env
-      - .github/workflows/core-build-stable.yml
-      - .github/workflows/core-build-test-images.yml
-      - .github/workflows/core-publish-images.yml
-      - .github/helm-release/**
-      - .github/scripts/image_sizes.py
-      - .github/scripts/test_image_sizes.py
-      - .github/scripts/get_latest_tags.py
-      - .github/image-size-policy.json
-
-  # Triggered from frappe/frappe and frappe/erpnext on releases
-  repository_dispatch:
+      - version-15
+    paths: *stable_image_paths
 
   workflow_dispatch:
     inputs:
       accept_image_growth:
-        description: Allow images to exceed size limits for this run on main
+        description: Allow images to exceed size limits for this run on version-15
+        type: boolean
+        default: false
+      force_rebuild:
+        description: Rebuild and publish even when the stable images are current
         type: boolean
         default: false
 
+concurrency:
+  group: stable-v15-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   v15_test:
+    if: ${{ github.ref == 'refs/heads/version-15' || github.base_ref == 'version-15' }}
     uses: ./.github/workflows/core-build-test-images.yml
     with:
       repo: erpnext
@@ -71,10 +56,15 @@ jobs:
       node_version: "22"
       debian_base: "bookworm"
       accept_image_growth: ${{ inputs.accept_image_growth == true }}
+      stable_release: ${{ github.repository == 'frappe/frappe_docker' && github.ref == 'refs/heads/version-15' && vars.V15_PUBLISH_ENABLED == 'true' }}
+      force_rebuild: ${{ inputs.force_rebuild == true || inputs.accept_image_growth == true }}
 
   v15_publish:
-    if: ${{ github.repository == 'frappe/frappe_docker' && github.event_name != 'pull_request' }}
+    if: ${{ needs.v15_test.outputs.publish_needed == 'true' }}
     needs: v15_test
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/core-publish-images.yml
     with:
       repo: erpnext
@@ -83,130 +73,30 @@ jobs:
       python_version: "3.11"
       node_version: "22"
       debian_base: "bookworm"
+      release_key: ${{ needs.v15_test.outputs.release_key }}
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
-  v16_test:
-    uses: ./.github/workflows/core-build-test-images.yml
-    with:
-      repo: erpnext
-      version: "16"
-      python_version: "3.14"
-      node_version: "24"
-      accept_image_growth: ${{ inputs.accept_image_growth == true }}
-  v16_publish:
-    if: ${{ github.repository == 'frappe/frappe_docker' && github.event_name != 'pull_request' }}
-    needs: v16_test
-    uses: ./.github/workflows/core-publish-images.yml
-    with:
-      repo: erpnext
-      frappe_version: ${{ needs.v16_test.outputs.frappe_version }}
-      erpnext_version: ${{ needs.v16_test.outputs.erpnext_version }}
-      python_version: "3.14"
-      node_version: "24"
-    secrets:
-      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-
-  update_versions:
-    name: Update example.env and pwd.yml
+  update_examples:
+    name: Update v15 deployment examples
+    if: >-
+      ${{ !failure() && !cancelled() &&
+        (needs.v15_publish.result == 'success' || needs.v15_test.outputs.publish_needed == 'false') }}
+    needs: [v15_test, v15_publish]
     runs-on: ubuntu-latest
-    if: ${{ github.repository == 'frappe/frappe_docker' && github.event_name != 'pull_request' }}
-    needs: v16_publish
     permissions:
       contents: write
-
+      pull-requests: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Python
-        uses: actions/setup-python@v7
+      - uses: actions/checkout@v7
         with:
-          python-version: "3.14"
+          ref: version-15
+          token: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
 
-      - name: Get latest versions
-        run: python3 ./.github/scripts/get_latest_tags.py --repo erpnext --version 16
-
-      - name: Update
-        run: |
-          python3 ./.github/scripts/update_example_env.py
-          python3 ./.github/scripts/update_pwd.py
-
-      - name: Push
-        run: |
-          git config --global user.name github-actions
-          git config --global user.email github-actions@github.com
-          git add example.env pwd.yml
-          if [ -z "$(git status --porcelain)" ]; then
-            echo "versions did not change, exiting."
-            exit 0
-          else
-            echo "version changed, pushing changes..."
-            git commit -m "chore: Update example.env"
-            git pull --rebase
-            git push origin main
-          fi
-
-  test_helm_release:
-    name: Test Helm release dependencies
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Checkout Helm release wizard
-        uses: actions/checkout@v7
-        with:
-          repository: frappe/helm
-          path: helm
-          persist-credentials: false
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v10.4.0
-        with:
-          python-version: "3.14"
-          enable-cache: false
-
-      - name: Check release wizard
-        run: |
-          uv run --no-project \
-            --with-requirements .github/helm-release/requirements.txt \
-            python helm/release_wizard/wizard --help
-
-  release_helm:
-    name: Release Helm
-    runs-on: ubuntu-latest
-    if: ${{ github.repository == 'frappe/frappe_docker' && github.event_name != 'pull_request' }}
-    needs: [v16_publish, test_helm_release]
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v10.4.0
-        with:
-          python-version: "3.14"
-          enable-cache: false
-
-      - name: Setup deploy key
-        uses: webfactory/ssh-agent@v0.10.0
-        with:
-          ssh-private-key: ${{ secrets.HELM_DEPLOY_KEY }}
-
-      - name: Setup Git Credentials
-        run: |
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git config --global user.name "github-actions[bot]"
-
-      - name: Release
-        run: |
-          git clone git@github.com:frappe/helm.git && cd helm
-          uv run --no-project \
-            --with-requirements "$GITHUB_WORKSPACE/.github/helm-release/requirements.txt" \
-            python release_wizard/wizard 16 patch --remote origin --ci
+      - name: Open or update the example bump PR
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+          FRAPPE_VERSION: ${{ needs.v15_test.outputs.frappe_version }}
+          ERPNEXT_VERSION: ${{ needs.v15_test.outputs.erpnext_version }}
+        run: .github/scripts/update_release_examples.sh version-15

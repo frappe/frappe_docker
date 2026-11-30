@@ -133,7 +133,7 @@ Follow the [repository versioning policy](docs/12-reference/01-repository-versio
 
 # Frappe and ERPNext updates
 
-Each Frappe/ERPNext release triggers new stable images builds as well as bump to helm chart.
+Open v15 fixes and backports against `version-15`. CI builds and tests both architectures. Upstream release dispatches enter through `main`. The stable workflow on `version-15` owns its v15 images, and `main` publishes the shared Bench image.
 
 # Maintenance
 
@@ -141,10 +141,6 @@ In case of new release of Debian. e.g. bookworm to trixie. Change following file
 
 - `images/production/Containerfile` and `images/custom/Containerfile`: Change the files to use new debian release, make sure new python version tag that is available on new debian release image. Make sure apt-get packages and wkhtmltopdf version are also upgraded accordingly.
 - `images/bench/Dockerfile`: Change the files to use new debian release. Make sure apt-get packages and wkhtmltopdf version are also upgraded accordingly.
-
-Change following files on release of ERPNext
-
-- `.github/workflows/core-build-stable.yml`: Add the new release step under `jobs` and remove the unmaintained one. e.g. In case v12, v13 available, v14 will be added and v12 will be removed on release of v14. Also change the `needs:` for later steps to `v14` from `v13`.
 
 ## GitHub Actions conventions
 

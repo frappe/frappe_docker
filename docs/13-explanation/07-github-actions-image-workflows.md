@@ -8,6 +8,30 @@ The image pipeline separates shared core images from downstream app images. This
 
 For caller instructions, see [Build app images with GitHub Actions](../11-how-to/09-build-app-images-with-github-actions.md). The [app build workflow reference](../12-reference/02-app-build-workflow.md) defines the caller inputs, secrets, and permissions.
 
+## Stable release lines
+
+Each stable release uses the Docker files, workflows, and tests from its own
+branch. The default branch handles upstream dispatches and scheduled release
+checks. It dispatches v15 with `ref: version-15` and handles v16 on `main`.
+
+The stable workflow builds and tests the proposed merge when a v15 PR changes
+core image recipes, Compose config, or integration tests. Lint runs on every v15
+PR. A stable branch run resolves Frappe and ERPNext versions and builds when
+its published inputs differ. Publishing and example updates use the versions
+resolved by that run.
+A failed or incomplete publication is eligible on the next scheduled check.
+
+### Enable v15 publishing
+
+Merge the branch-local workflow and the default-branch routing changes. Let any
+old v15 publishes on `main` finish, then set the repository Actions variable
+`V15_PUBLISH_ENABLED` to `true`. Use **Core / Build Stable** on `version-15` to
+verify the first release. Clearing the variable pauses v15 publishing.
+
+The example updater opens a PR on the release branch. Enable GitHub Actions
+to create PRs or supply a repository bot token as `RELEASE_PR_TOKEN`. The token
+must be able to push the example update branch and open a pull request.
+
 ## Workflow roles
 
 The current workflow layout is:
@@ -25,7 +49,7 @@ They decide when the core image pipeline runs.
 
 - resolves the image versions for the requested release line
 - builds the shared core images into a local registry
-- compares image growth with a successful earlier `main` build
+- compares image growth with a successful earlier build on the target branch
 - scans the locally built images with Trivy
 - runs the test suite against those images
 
@@ -140,7 +164,7 @@ runtime image can add its files to another layer. Counting layers alone does not
 show how much data each instruction adds.
 
 The core pipeline therefore compares compressed layer sizes with a report from a
-successful earlier `main` run and shows the largest layers with their build
+successful earlier run on the target branch and shows the largest layers with their build
 instructions. Reusing measurements from existing builds keeps the comparison
 automatic without adding a second reference build. PR and failed-run reports
 cannot become baselines. Release lines and architectures have separate baselines,

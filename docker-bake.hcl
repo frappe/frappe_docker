@@ -6,13 +6,13 @@ variable "REGISTRY_USER" {
 }
 
 variable PYTHON_VERSION {
-    default = "3.14"
+    default = "3.11"
 }
 variable NODE_VERSION {
-    default = "24"
+    default = "22"
 }
 variable DEBIAN_BASE {
-    default = "trixie"
+    default = "bookworm"
 }
 
 variable "INSTALL_WKHTMLTOPDF" {
@@ -20,11 +20,11 @@ variable "INSTALL_WKHTMLTOPDF" {
 }
 
 variable "FRAPPE_VERSION" {
-    default = "develop"
+    default = "version-15"
 }
 
 variable "ERPNEXT_VERSION" {
-    default = "develop"
+    default = "version-15"
 }
 
 variable "FRAPPE_REPO" {

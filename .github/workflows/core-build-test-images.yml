@@ -32,8 +32,22 @@ on:
       accept_image_growth:
         type: boolean
         default: false
-        description: Warn when images exceed growth limits in a manual run on main
+        description: Warn when images exceed growth limits in a manual run on version-15
+      stable_release:
+        description: Compare the resolved stable release with existing images
+        type: boolean
+        default: false
+      force_rebuild:
+        description: Rebuild a stable release even when its images are current
+        type: boolean
+        default: false
     outputs:
+      publish_needed:
+        description: Whether the stable images need to be published
+        value: ${{ jobs.resolve.outputs.publish_needed }}
+      release_key:
+        description: Fingerprint of the stable image build inputs
+        value: ${{ jobs.resolve.outputs.release_key }}
       frappe_version:
         description: "Resolved frappe image tag"
         value: ${{ jobs.resolve.outputs.frappe_version }}
@@ -44,13 +58,14 @@ on:
 permissions:
   actions: read
   contents: read
-  security-events: write
 
 jobs:
   resolve:
     name: Resolve Versions
     runs-on: ubuntu-latest
     outputs:
+      publish_needed: ${{ steps.stable_release.outputs.publish_needed }}
+      release_key: ${{ steps.stable_release.outputs.release_key }}
       frappe_version: ${{ steps.resolve.outputs.frappe_version }}
       erpnext_version: ${{ steps.resolve.outputs.erpnext_version }}
       baseline_artifacts: ${{ steps.resolve.outputs.baseline_artifacts }}
@@ -66,7 +81,27 @@ jobs:
           APP_REPO: ${{ inputs.repo }}
           RELEASE_LINE: ${{ inputs.version }}
 
+      - name: Check published stable images
+        if: ${{ inputs.stable_release }}
+        id: stable_release
+        run: |
+          args=()
+          if [[ "$FORCE_REBUILD" == "true" ]]; then
+            args+=(--force-rebuild)
+          fi
+          python3 .github/scripts/stable_image_release.py "${args[@]}"
+        env:
+          RELEASE_LINE: ${{ inputs.version }}
+          FRAPPE_VERSION: ${{ steps.resolve.outputs.frappe_version }}
+          ERPNEXT_VERSION: ${{ steps.resolve.outputs.erpnext_version }}
+          PYTHON_VERSION: ${{ inputs.python_version }}
+          NODE_VERSION: ${{ inputs.node_version }}
+          DEBIAN_BASE: ${{ inputs.debian_base }}
+          INSTALL_WKHTMLTOPDF: ${{ inputs.install_wkhtmltopdf }}
+          FORCE_REBUILD: ${{ inputs.force_rebuild }}
+
   build:
+    if: ${{ needs.resolve.outputs.publish_needed != 'false' }}
     name: Build (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     needs: resolve
@@ -90,7 +125,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Download successful main size baseline
+      - name: Download successful branch size baseline
         run: python3 .github/scripts/image_sizes.py download --artifact-id "$BASELINE_ARTIFACT_ID" --output image-size-baseline.json
         env:
           GH_TOKEN: ${{ github.token }}
@@ -139,7 +174,7 @@ jobs:
           APP_REPO: ${{ inputs.repo }}
           RELEASE_LINE: ${{ inputs.version }}
           IMAGE_ARCH: ${{ matrix.arch }}
-          ACCEPT_IMAGE_GROWTH: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.accept_image_growth }}
+          ACCEPT_IMAGE_GROWTH: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/version-15' && inputs.accept_image_growth }}
 
       - name: Create Trivy report directory
         run: mkdir -p trivy-results
@@ -245,22 +280,6 @@ jobs:
                   summary.write("\n")
           PY
 
-      - name: Upload v16 amd64 build results to code scanning on main
-        if: >-
-          ${{
-            always() &&
-            inputs.version == '16' &&
-            matrix.arch == 'amd64' &&
-            github.ref == 'refs/heads/main' &&
-            github.event_name == 'push' &&
-            hashFiles('trivy-results/build.sarif') != ''
-          }}
-        continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: trivy-results/build.sarif
-          category: trivy-v16-amd64-build
-
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
@@ -274,7 +293,7 @@ jobs:
       - name: Test
         run: venv/bin/pytest --color=yes
 
-      # Failed runs retain a report for review, but only a fully successful main
+      # Failed runs retain a report for review, but only a fully successful branch
       # workflow run can be selected as a future baseline.
       - name: Save image size report
         if: ${{ always() && hashFiles('report.json') != '' }}

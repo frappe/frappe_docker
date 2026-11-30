@@ -17,10 +17,10 @@ Required inputs have no default. All inputs are strings except `push`, which is 
 | `app_name`            | Yes      | —                                  | App directory name used by the image contents check, for example `crm`.                                                       |
 | `app_repo`            | Yes      | —                                  | Git URL or GitHub `owner/repo` slug of the app to include.                                                                    |
 | `app_ref`             | Yes      | —                                  | App branch or tag. The workflow strips a leading `refs/heads/` or `refs/tags/` prefix.                                        |
-| `frappe_ref`          | Yes      | —                                  | Shared `base` and `build` image tag, for example `version-16`. Also passed as the Frappe Git ref during bench initialization. |
+| `frappe_ref`          | Yes      | —                                  | Shared `base` and `build` image tag, for example `version-15`. Also passed as the Frappe Git ref during bench initialization. |
 | `frappe_image_prefix` | No       | `frappe`                           | Source prefix for shared images, for example `frappe` or `ghcr.io/frappe`.                                                    |
 | `image_name`          | Yes      | —                                  | Destination image name, including its registry and namespace where applicable, for example `ghcr.io/acme/crm`.                |
-| `image_tag`           | Yes      | —                                  | Destination image tag, for example `develop` or `v16.0.0`.                                                                    |
+| `image_tag`           | Yes      | —                                  | Destination image tag, for example `develop` or `v15.0.0`.                                                                    |
 | `push`                | Yes      | —                                  | Whether to publish the final image after the smoke test.                                                                      |
 | `registry`            | No       | `docker.io`                        | Registry host used for publishing authentication. Does not change `image_name`.                                               |
 | `frappe_repo`         | No       | `https://github.com/frappe/frappe` | Frappe Git repository used during bench initialization.                                                                       |

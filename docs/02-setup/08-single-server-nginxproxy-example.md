@@ -40,7 +40,7 @@ Then do the post-installation steps. This will ensure that the permissions are e
 Clone `frappe_docker` and change the current working directory to the repo.
 
 ```shell
-git clone https://github.com/frappe/frappe_docker
+git clone --branch version-15 https://github.com/frappe/frappe_docker
 cd frappe_docker
 ```
 
@@ -61,11 +61,11 @@ cat > ~/gitops/apps.json <<'EOF'
 [
   {
     "url": "https://github.com/frappe/erpnext",
-    "branch": "version-16"
+    "branch": "version-15"
   },
   {
     "url": "https://github.com/frappe/payments",
-    "branch": "version-16"
+    "branch": "version-15"
   }
 ]
 EOF
@@ -89,7 +89,7 @@ Use a [compatible builder](02-build-setup.md#builder-compatibility) and pass `ap
 ```shell
 docker build \
   --build-arg=FRAPPE_PATH=https://github.com/frappe/frappe \
-  --build-arg=FRAPPE_BRANCH=version-16 \
+  --build-arg=FRAPPE_BRANCH=version-15 \
   --secret=id=apps_json,src=$HOME/gitops/apps.json \
   --tag=my-erpnext-prod-image:16.0.0 \
   --file=images/layered/Containerfile .
