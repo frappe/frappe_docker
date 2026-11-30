@@ -28,7 +28,8 @@ else
   git push origin "HEAD:refs/heads/${branch}"
 fi
 
-if [[ -z $(gh pr list --state open --base "$target" --head "$branch" --json number --jq '.[0].number') ]]; then
+existing_pr=$(gh pr list --state open --base "$target" --head "$branch" --json number --jq '.[0].number // empty')
+if [[ -z "$existing_pr" ]]; then
   gh pr create --base "$target" --head "$branch" \
     --title "chore: update ERPNext examples on ${target}" \
     --body "Use the ERPNext image from the latest successful stable publish on \`${target}\`."
