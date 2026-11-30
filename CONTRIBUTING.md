@@ -133,7 +133,12 @@ Follow the [repository versioning policy](docs/12-reference/01-repository-versio
 
 # Frappe and ERPNext updates
 
-Each Frappe/ERPNext release triggers new stable images builds as well as bump to helm chart.
+Upstream releases and the daily stable check enter through `main`. It
+publishes v16 and dispatches publishing to `version-15` for v15.
+
+For a shared fix, add the `backport-v15` label before or after merging the PR
+to `main`. The backport workflow opens a linked PR targeting `version-15`.
+Use a manual backport PR when the patch conflicts with the v15 recipe.
 
 # Maintenance
 

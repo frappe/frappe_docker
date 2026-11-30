@@ -106,3 +106,32 @@ updates:
       pre-commit-hooks:
         patterns:
           - "*"
+
+  - package-ecosystem: docker-compose
+    directory: /overrides
+    target-branch: version-15
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: nginxproxy/acme-companion
+      - dependency-name: nginxproxy/nginx-proxy
+      - dependency-name: traefik
+    groups:
+      v15-proxy-images:
+        patterns:
+          - nginxproxy/acme-companion
+          - nginxproxy/nginx-proxy
+          - traefik
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: version-15
+    schedule:
+      interval: weekly
+    groups:
+      v15-actions-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch

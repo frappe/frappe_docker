@@ -52,8 +52,7 @@ on:
       builder_ref:
         required: false
         type: string
-        default: main
-        description: "Ref to checkout from the builder repository"
+        description: "Builder Git ref. Defaults to version-15 for the official v15 builder and main otherwise."
       platforms:
         required: false
         type: string
@@ -89,7 +88,11 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: ${{ inputs.builder_repository }}
-          ref: ${{ inputs.builder_ref }}
+          ref: >-
+            ${{ inputs.builder_ref ||
+              (inputs.builder_repository == 'frappe/frappe_docker' &&
+               (inputs.frappe_ref == 'version-15' || startsWith(inputs.frappe_ref, 'v15.')) &&
+               'version-15') || 'main' }}
           path: ${{ env.BUILDER_DIR }}
 
       - name: Setup QEMU
