@@ -15,9 +15,9 @@ RUN = {
 }
 
 
-def job(arch, attempt, conclusion="success"):
+def job(arch, attempt, conclusion="success", *, version="15"):
     return {
-        "name": f"v15_test / Build ({arch})",
+        "name": f"v{version}_test / Build ({arch})",
         "run_attempt": attempt,
         "conclusion": conclusion,
         "steps": [
@@ -50,19 +50,57 @@ class BuildReportTests(unittest.TestCase):
             "pull_requests": [],
         }
         head = {"repo": {"id": 34}, "ref": "topic/build", "sha": "current"}
+        base = {"ref": "version-15"}
         with patch.object(
             reporter,
             "api",
             return_value=[
-                {"number": 41, "head": {**head, "sha": "earlier"}},
-                {"number": 42, "head": head},
+                {"number": 41, "head": {**head, "sha": "earlier"}, "base": base},
+                {"number": 42, "head": head, "base": base},
             ],
         ) as api:
-            self.assertEqual(reporter.matching_pull_request(REPOSITORY, run), 42)
+            self.assertEqual(
+                reporter.matching_pull_request(REPOSITORY, run), (42, "version-15")
+            )
             self.assertIn("head=fork-owner%3Atopic%2Fbuild", api.call_args.args[0])
             self.assertIsNone(
                 reporter.matching_pull_request(REPOSITORY, {**run, "head_sha": "stale"})
             )
+
+    def test_run_association_selects_the_right_pr_with_a_shared_head(self):
+        run = {
+            **RUN,
+            "head_repository": {"id": 34, "owner": {"login": "contributor"}},
+            "head_branch": "fix",
+        }
+        head = {"repo": {"id": 34}, "ref": "fix", "sha": RUN["head_sha"]}
+        v15 = {"number": 42, "head": head, "base": {"ref": "version-15"}}
+        main = {"number": 43, "head": head, "base": {"ref": "main"}}
+        with patch.object(reporter, "api", return_value=[v15, main]):
+            self.assertIsNone(reporter.matching_pull_request(REPOSITORY, run))
+            self.assertEqual(
+                reporter.matching_pull_request(
+                    REPOSITORY, {**run, "pull_requests": [v15]}
+                ),
+                (42, "version-15"),
+            )
+        with patch.object(reporter, "api", return_value=[main]):
+            self.assertIsNone(
+                reporter.matching_pull_request(
+                    REPOSITORY, {**run, "pull_requests": [v15]}
+                )
+            )
+
+    def test_report_rows_follow_the_target_branch(self):
+        jobs = [{"jobs": [job("amd64", 2, version="16")]}]
+        with patch.object(reporter, "api", side_effect=[jobs, []]):
+            rows = list(reporter.report_rows(REPOSITORY, RUN, "main"))
+        self.assertEqual([row[:2] for row in rows], [["16", "amd64"], ["16", "arm64"]])
+        with patch.object(reporter, "api", return_value=jobs) as api:
+            self.assertEqual(
+                list(reporter.report_rows(REPOSITORY, RUN, "version-15")), []
+            )
+        api.assert_called_once()
 
     def test_report_pairs_sizes_with_the_selected_job_attempt(self):
         report = {
@@ -102,7 +140,7 @@ class BuildReportTests(unittest.TestCase):
             ),
             patch.object(reporter, "download_report", return_value=report) as download,
         ):
-            rows = list(reporter.report_rows(REPOSITORY, RUN))
+            rows = list(reporter.report_rows(REPOSITORY, RUN, "version-15"))
         download.assert_called_once_with(REPOSITORY, 72)
         self.assertEqual(
             rows,
@@ -118,8 +156,6 @@ class BuildReportTests(unittest.TestCase):
                     "1.0 MiB",
                     "1.0 MiB",
                 ],
-                ["16", "amd64", "—", "—", "—", "—", "—", "—"],
-                ["16", "arm64", "—", "—", "—", "—", "—", "—"],
             ],
         )
         body = reporter.report_comment(REPOSITORY, RUN, rows)
@@ -148,7 +184,7 @@ class BuildReportTests(unittest.TestCase):
             **RUN,
             "id": 12,
             "conclusion": "success",
-            "head_branch": "main",
+            "head_branch": "version-15",
             "head_repository": {"full_name": REPOSITORY},
             "event": "push",
         }
@@ -184,7 +220,7 @@ class BuildReportTests(unittest.TestCase):
                     patch.object(reporter, "api", side_effect=responses) as api,
                     patch.object(reporter, "download_report", return_value=report),
                 ):
-                    row = next(reporter.report_rows(REPOSITORY, RUN))
+                    row = next(reporter.report_rows(REPOSITORY, RUN, "version-15"))
                 self.assertIn("/actions/runs/12", row[3])
                 self.assertEqual(row[4], expected_time)
                 self.assertEqual(
@@ -194,6 +230,23 @@ class BuildReportTests(unittest.TestCase):
                     self.assertIn("/runs/12/attempts/1/jobs", api.call_args.args[0])
                 else:
                     self.assertEqual(api.call_count, 3)
+
+        with (
+            patch.object(
+                reporter,
+                "api",
+                side_effect=[
+                    [{"jobs": [job("amd64", 2)]}],
+                    [{"artifacts": [artifact("amd64", 2, 73)]}],
+                    {**previous_run, "head_branch": "main"},
+                ],
+            ),
+            patch.object(reporter, "download_report", return_value=report),
+        ):
+            row = next(reporter.report_rows(REPOSITORY, RUN, "version-15"))
+        self.assertEqual(
+            row[3:], ["—", "1m 59s", "110.0 MiB", "110.0 MiB", "110.0 MiB"]
+        )
 
     def test_failed_download_prevents_comment_update(self):
         event = {
@@ -209,6 +262,9 @@ class BuildReportTests(unittest.TestCase):
                 {"GITHUB_REPOSITORY": REPOSITORY, "GITHUB_EVENT_PATH": "event.json"},
             ),
             patch.object(reporter.Path, "read_text", return_value=json.dumps(event)),
+            patch.object(
+                reporter, "matching_pull_request", return_value=(42, "version-15")
+            ),
             patch.object(
                 reporter,
                 "api",
