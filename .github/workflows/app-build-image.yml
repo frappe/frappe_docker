@@ -91,7 +91,8 @@ jobs:
           ref: >-
             ${{ inputs.builder_ref ||
               (inputs.builder_repository == 'frappe/frappe_docker' &&
-               (inputs.frappe_ref == 'version-15' || startsWith(inputs.frappe_ref, 'v15.')) &&
+               (inputs.frappe_ref == 'v15' || inputs.frappe_ref == 'version-15' ||
+                startsWith(inputs.frappe_ref, 'v15.')) &&
                'version-15') || 'main' }}
           path: ${{ env.BUILDER_DIR }}
 

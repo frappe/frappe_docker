@@ -28,9 +28,9 @@ Required inputs have no default. All inputs are strings except `push`, which is 
 | `builder_ref`         | No       | See below                          | Git ref checked out from `builder_repository`.                                                                                |
 | `platforms`           | No       | `linux/amd64`                      | Comma-separated target platforms for the published image.                                                                     |
 
-When `builder_ref` is omitted, the official builder uses `version-15` for
-`frappe_ref: version-15` and v15 release tags. Other builds default to `main`.
-Set `builder_ref` to pin a different recipe checkout.
+When `builder_ref` is omitted, the official builder uses `version-15` for the
+image tags `v15`, `version-15`, and exact v15 releases such as `v15.95.0`.
+Other builds default to `main`. Set `builder_ref` to pin a recipe checkout.
 
 `frappe_image_prefix` selects the source images; `image_name` and `image_tag` select the final image destination. `registry` must match that destination's registry for authentication.
 
