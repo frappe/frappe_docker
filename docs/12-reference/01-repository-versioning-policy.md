@@ -35,3 +35,8 @@ Release notes for impactful changes must explain affected users, compatibility i
 ## Independent version streams
 
 Repository recipe releases are separate from Frappe/ERPNext application versions and image tags, and from Helm chart versions. Each stream has its own compatibility and upgrade requirements; do not infer one version number from another. Scheduled image rebuilds refresh image contents and do not, by themselves, constitute a repository recipe release.
+
+Stable recipe Git tags include the target Frappe major as build metadata, for
+example `v4.3.0+f15` for Frappe 15. Each Frappe line advances its own recipe
+version and can release independently. When selecting the newest recipe,
+filter tags by Frappe major before comparing their recipe versions.

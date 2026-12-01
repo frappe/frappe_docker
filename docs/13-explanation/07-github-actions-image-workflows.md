@@ -8,24 +8,56 @@ The image pipeline separates shared core images from downstream app images. This
 
 For caller instructions, see [Build app images with GitHub Actions](../11-how-to/09-build-app-images-with-github-actions.md). The [app build workflow reference](../12-reference/02-app-build-workflow.md) defines the caller inputs, secrets, and permissions.
 
+## Stable release lines
+
+`main` accepts the existing Frappe and ERPNext release dispatches and refreshes
+stable images weekly. It runs v16 locally and dispatches v15 with
+`ref: version-15`. Each release line builds, tests, and publishes from its own
+checkout. PRs build and test the proposed merge on the target branch.
+
+The v15 dispatch runs alongside the v16 workflow call on `main`. It can
+request a build on `version-15` while v16 is queued. Each branch serializes its
+own builds and publishing jobs.
+
+The weekly run builds the latest stable app tags and publishes after tests
+pass. It also refreshes base images and install-time dependencies while the
+app tags stay the same. Upstream release requests, relevant branch pushes, and
+manual dispatches can publish between weekly runs.
+
+### v15 publishing cutover
+
+Merge the `version-15` release workflow first, then merge the `main` routing
+change. Wait for any old main-based v15 publishing jobs to finish and set the
+repository Actions variable `V15_PUBLISH_ENABLED` to `true`. Verify the first
+publish by running **Core / Build Stable** on `version-15`. Clear the variable
+to pause v15 publishing.
+
+The v15 publisher updates its examples through a PR. The example updater and
+backport job use `RELEASE_PR_TOKEN` if present, or the built-in token when the
+repository permits GitHub Actions to open PRs. The token needs repository
+contents and pull-request write access.
+
 ## Workflow roles
 
 The current workflow layout is:
 
 - `.github/workflows/core-build-develop.yml`
 - `.github/workflows/core-build-stable.yml`
+- `.github/workflows/core-build-stable-v16.yml`
 - `.github/workflows/core-build-test-images.yml`
 - `.github/workflows/core-publish-images.yml`
 - `.github/workflows/app-build-image.yml`
 
 `core-build-develop.yml` and `core-build-stable.yml` are orchestration workflows.
-They decide when the core image pipeline runs.
+They decide when the core image pipeline runs. On `main`, the stable entry
+point calls `core-build-stable-v16.yml` to test and publish v16, then update the
+deployment examples and Helm chart.
 
 `core-build-test-images.yml` is the reusable workflow that:
 
 - resolves the image versions for the requested release line
 - builds the shared core images into a local registry
-- compares image growth with a successful earlier `main` build
+- compares image growth with a successful earlier build on the target branch
 - scans the locally built images with Trivy
 - runs the test suite against those images
 
@@ -140,7 +172,7 @@ runtime image can add its files to another layer. Counting layers alone does not
 show how much data each instruction adds.
 
 The core pipeline therefore compares compressed layer sizes with a report from a
-successful earlier `main` run and shows the largest layers with their build
+successful earlier run on the target branch and shows the largest layers with their build
 instructions. Reusing measurements from existing builds keeps the comparison
 automatic without adding a second reference build. PR and failed-run reports
 cannot become baselines. Release lines and architectures have separate baselines,

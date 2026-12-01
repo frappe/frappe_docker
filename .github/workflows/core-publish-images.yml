@@ -86,6 +86,7 @@ jobs:
       - name: Push Docker Hub images
         uses: docker/bake-action@v7.5.0
         with:
+          source: .
           push: true
           set: |
             *.platform=linux/amd64,linux/arm64
@@ -103,6 +104,7 @@ jobs:
         uses: docker/bake-action@v7.5.0
         with:
           targets: base-images
+          source: .
           push: true
           set: |
             *.platform=linux/amd64,linux/arm64

@@ -1,0 +1,65 @@
+name: Core / Backport v15
+
+on:
+  pull_request_target:
+    branches:
+      - main
+    types: [closed, labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: backport-v15-${{ github.event.pull_request.number }}
+
+jobs:
+  backport:
+    if: >-
+      ${{ github.repository == 'frappe/frappe_docker' &&
+        github.event.pull_request.merged &&
+        contains(github.event.pull_request.labels.*.name, 'backport-v15') &&
+        (github.event.action == 'closed' || github.event.label.name == 'backport-v15') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: version-15
+          # Three-way apply needs the original files from main's history.
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+
+      - name: Open backport PR
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          branch="backport/v15-pr-${PR_NUMBER}"
+          existing_pr=$(gh pr list --base version-15 --head "$branch" --state open --json number --jq '.[0].number // empty')
+          if [[ -n "$existing_pr" ]]; then
+            exit 0
+          fi
+
+          if ! git ls-remote --exit-code origin "refs/heads/$branch"; then
+            patch=$(mktemp)
+            trap 'rm "$patch"' EXIT
+            gh pr diff "$PR_NUMBER" > "$patch"
+            if [[ ! -s "$patch" ]] || git apply --reverse --check "$patch" 2>/dev/null; then
+              echo "Changes are already present on version-15."
+              exit 0
+            fi
+            git switch -c "$branch"
+            if ! git apply --3way --index "$patch"; then
+              echo "::error::Could not apply #${PR_NUMBER}. Open a manual backport PR against version-15."
+              exit 1
+            fi
+            git config user.name github-actions[bot]
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "Backport #${PR_NUMBER} to version-15"
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+
+          gh pr create --base version-15 --head "$branch" \
+            --title "Backport #${PR_NUMBER} to version-15" \
+            --body "Backport of #${PR_NUMBER}. Review and run v15 CI before merging."

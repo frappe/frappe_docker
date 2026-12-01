@@ -25,8 +25,12 @@ Required inputs have no default. All inputs are strings except `push`, which is 
 | `registry`            | No       | `docker.io`                        | Registry host used for publishing authentication. Does not change `image_name`.                                               |
 | `frappe_repo`         | No       | `https://github.com/frappe/frappe` | Frappe Git repository used during bench initialization.                                                                       |
 | `builder_repository`  | No       | `frappe/frappe_docker`             | GitHub repository containing the Containerfile and helper scripts.                                                            |
-| `builder_ref`         | No       | `main`                             | Git ref checked out from `builder_repository`.                                                                                |
+| `builder_ref`         | No       | See below                          | Git ref checked out from `builder_repository`.                                                                                |
 | `platforms`           | No       | `linux/amd64`                      | Comma-separated target platforms for the published image.                                                                     |
+
+When `builder_ref` is omitted, the official builder uses `version-15` for the
+image tags `v15`, `version-15`, and exact v15 releases such as `v15.95.0`.
+Other builds default to `main`. Set `builder_ref` to pin a recipe checkout.
 
 `frappe_image_prefix` selects the source images; `image_name` and `image_tag` select the final image destination. `registry` must match that destination's registry for authentication.
 
