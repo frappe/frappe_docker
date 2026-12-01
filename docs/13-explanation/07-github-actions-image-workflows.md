@@ -15,6 +15,10 @@ stable images weekly. It runs v16 locally and dispatches v15 with
 `ref: version-15`. Each release line builds, tests, and publishes from its own
 checkout. PRs build and test the proposed merge on the target branch.
 
+The v15 dispatch runs alongside the v16 workflow call on `main`. It can
+request a build on `version-15` while v16 is queued. Each branch serializes its
+own builds and publishing jobs.
+
 The weekly run builds the latest stable app tags and publishes after tests
 pass. It also refreshes base images and install-time dependencies while the
 app tags stay the same. Upstream release requests, relevant branch pushes, and
@@ -39,12 +43,15 @@ The current workflow layout is:
 
 - `.github/workflows/core-build-develop.yml`
 - `.github/workflows/core-build-stable.yml`
+- `.github/workflows/core-build-stable-v16.yml`
 - `.github/workflows/core-build-test-images.yml`
 - `.github/workflows/core-publish-images.yml`
 - `.github/workflows/app-build-image.yml`
 
 `core-build-develop.yml` and `core-build-stable.yml` are orchestration workflows.
-They decide when the core image pipeline runs.
+They decide when the core image pipeline runs. On `main`, the stable entry
+point calls `core-build-stable-v16.yml` to test and publish v16, then update the
+deployment examples and Helm chart.
 
 `core-build-test-images.yml` is the reusable workflow that:
 

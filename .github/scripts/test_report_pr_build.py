@@ -31,9 +31,9 @@ def job(arch, attempt, conclusion="success", *, version="15"):
     }
 
 
-def artifact(arch, attempt, artifact_id):
+def artifact(arch, attempt, artifact_id, *, version="15"):
     return {
-        "name": f"image-sizes-pr-erpnext-15-{arch}-attempt-{attempt}",
+        "name": f"image-sizes-pr-erpnext-{version}-{arch}-attempt-{attempt}",
         "id": artifact_id,
         "expired": False,
         "size_in_bytes": 2000,
@@ -101,6 +101,56 @@ class BuildReportTests(unittest.TestCase):
                 list(reporter.report_rows(REPOSITORY, RUN, "version-15")), []
             )
         api.assert_called_once()
+
+    def test_nested_v16_job_uses_baseline_from_before_or_after_workflow_split(self):
+        current = job("amd64", 2, version="16")
+        current["name"] = f"v16 / {current['name']}"
+        previous = job("amd64", 1, version="16")
+        previous_run = {
+            **RUN,
+            "id": 12,
+            "conclusion": "success",
+            "head_branch": "main",
+            "head_repository": {"full_name": REPOSITORY},
+            "event": "push",
+        }
+        mib = 1024 * 1024
+        report = {
+            "repo": "erpnext",
+            "release_line": "16",
+            "arch": "amd64",
+            "source": {"run_id": RUN["id"]},
+            "images": {
+                image: {"compressed_bytes": 110 * mib} for image in reporter.IMAGES
+            },
+            "baseline": {
+                "run_id": 12,
+                "run_attempt": 1,
+                "sizes": {image: 100 * mib for image in reporter.IMAGES},
+            },
+        }
+        for prefix in ("", "v16 / "):
+            with (
+                self.subTest(prefix=prefix),
+                patch.object(
+                    reporter,
+                    "api",
+                    side_effect=[
+                        [{"jobs": [current]}],
+                        [{"artifacts": [artifact("amd64", 2, 73, version="16")]}],
+                        previous_run,
+                        [{"jobs": [{**previous, "name": prefix + previous["name"]}]}],
+                    ],
+                ),
+                patch.object(reporter, "download_report", return_value=report),
+            ):
+                row = next(reporter.report_rows(REPOSITORY, RUN, "main"))
+                self.assertEqual(row[:3], ["16", "amd64", "✅ Passed"])
+                self.assertIn("/actions/runs/12", row[3])
+                self.assertEqual(row[4], "2m 00s → 1m 59s<br>🟢 −0m 01s (-0.8%)")
+                self.assertEqual(
+                    row[5:], ["100.0 MiB → 110.0 MiB<br>🟠 +10.0 MiB (+10.0%)"] * 3
+                )
 
     def test_report_pairs_sizes_with_the_selected_job_attempt(self):
         report = {

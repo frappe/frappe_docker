@@ -69,6 +69,11 @@ def build_step(job):
     return next((step for step in job.get("steps", []) if step["name"] == "Build"), {})
 
 
+def image_job_name(job):
+    # Keep the test job and matrix job names, including for historical runs.
+    return " / ".join(job["name"].rsplit(" / ", 2)[-2:])
+
+
 def build_status(conclusion):
     if conclusion is None:
         return "—"
@@ -161,13 +166,14 @@ def report_rows(repository, run, branch):
     for page in api(f"{endpoint}/jobs?filter=all&per_page=100", paginate=True):
         for job in page["jobs"]:
             # A failed-job rerun retains successful jobs from earlier attempts.
-            previous = jobs.get(job["name"], {})
+            name = image_job_name(job)
+            previous = jobs.get(name, {})
             if (
                 previous.get("run_attempt", 0)
                 < job["run_attempt"]
                 <= run["run_attempt"]
             ):
-                jobs[job["name"]] = job
+                jobs[name] = job
     # When the PR association is unavailable, the job names also guard against
     # reporting a run that tested a different release line.
     if not any(name.startswith(f"{job_prefix} / ") for name in jobs):
@@ -189,7 +195,7 @@ def report_rows(repository, run, branch):
     def baseline_jobs(run_id, attempt):
         endpoint = f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100"
         return {
-            job["name"]: job
+            image_job_name(job): job
             for page in api(endpoint, paginate=True)
             for job in page["jobs"]
         }
