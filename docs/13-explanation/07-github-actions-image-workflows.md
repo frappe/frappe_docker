@@ -11,15 +11,15 @@ For caller instructions, see [Build app images with GitHub Actions](../11-how-to
 ## Stable release lines
 
 Each stable release uses the Docker files, workflows, and tests from its own
-branch. The default branch handles upstream dispatches and scheduled release
-checks. It dispatches v15 with `ref: version-15` and handles v16 on `main`.
+branch. The default branch handles upstream dispatches and the weekly
+image refresh. It dispatches v15 with `ref: version-15` and handles v16 on `main`.
 
 The stable workflow builds and tests the proposed merge when a v15 PR changes
 core image recipes, Compose config, or integration tests. Lint runs on every v15
-PR. A stable branch run resolves Frappe and ERPNext versions and builds when
-its published inputs differ. Publishing and example updates use the versions
-resolved by that run.
-A failed or incomplete publication is eligible on the next scheduled check.
+PR. A stable branch run resolves the latest Frappe and ERPNext tags and builds
+and publishes after tests pass. The weekly refresh can pick up updated base
+images and dependencies while the app tags stay the same. Publishing and
+example updates use the versions resolved by that run.
 
 ### Enable v15 publishing
 

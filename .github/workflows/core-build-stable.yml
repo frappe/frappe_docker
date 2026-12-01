@@ -22,7 +22,6 @@ on:
       - .github/workflows/core-publish-images.yml
       - .github/scripts/get_latest_tags.py
       - .github/scripts/image_sizes.py
-      - .github/scripts/stable_image_release.py
       - .github/image-size-policy.json
 
   push:
@@ -34,10 +33,6 @@ on:
     inputs:
       accept_image_growth:
         description: Allow images to exceed size limits for this run on version-15
-        type: boolean
-        default: false
-      force_rebuild:
-        description: Rebuild and publish even when the stable images are current
         type: boolean
         default: false
 
@@ -56,11 +51,13 @@ jobs:
       node_version: "22"
       debian_base: "bookworm"
       accept_image_growth: ${{ inputs.accept_image_growth == true }}
-      stable_release: ${{ github.repository == 'frappe/frappe_docker' && github.ref == 'refs/heads/version-15' && vars.V15_PUBLISH_ENABLED == 'true' }}
-      force_rebuild: ${{ inputs.force_rebuild == true || inputs.accept_image_growth == true }}
 
   v15_publish:
-    if: ${{ needs.v15_test.outputs.publish_needed == 'true' }}
+    if: >-
+      ${{ github.repository == 'frappe/frappe_docker' &&
+        github.ref == 'refs/heads/version-15' &&
+        github.event_name != 'pull_request' &&
+        vars.V15_PUBLISH_ENABLED == 'true' }}
     needs: v15_test
     permissions:
       contents: read
@@ -73,16 +70,12 @@ jobs:
       python_version: "3.11"
       node_version: "22"
       debian_base: "bookworm"
-      release_key: ${{ needs.v15_test.outputs.release_key }}
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   update_examples:
     name: Update v15 deployment examples
-    if: >-
-      ${{ !failure() && !cancelled() &&
-        (needs.v15_publish.result == 'success' || needs.v15_test.outputs.publish_needed == 'false') }}
     needs: [v15_test, v15_publish]
     runs-on: ubuntu-latest
     permissions:

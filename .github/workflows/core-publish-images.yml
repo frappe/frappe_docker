@@ -33,10 +33,6 @@ on:
         type: boolean
         default: true
         description: Include wkhtmltopdf for legacy PDF formats
-      release_key:
-        description: Stable image build fingerprint
-        type: string
-        default: ""
     secrets:
       DOCKERHUB_USERNAME:
         required: true
@@ -81,15 +77,6 @@ jobs:
             echo "INSTALL_WKHTMLTOPDF=${{ inputs.install_wkhtmltopdf }}"
           } >> "$GITHUB_ENV"
 
-      - name: Set stable release annotation
-        id: release_annotation
-        env:
-          RELEASE_KEY: ${{ inputs.release_key }}
-        run: |
-          if [[ -n "$RELEASE_KEY" ]]; then
-            echo "override=*.annotation=index:io.frappe_docker.stable-release=$RELEASE_KEY" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Login to Docker Hub
         uses: docker/login-action@v4.8.0
         with:
@@ -105,7 +92,6 @@ jobs:
             *.platform=linux/amd64,linux/arm64
             *.attest=type=sbom
             *.attest=type=provenance,mode=max
-            ${{ steps.release_annotation.outputs.override }}
 
       - name: Login to GHCR
         uses: docker/login-action@v4.8.0
@@ -124,6 +110,5 @@ jobs:
             *.platform=linux/amd64,linux/arm64
             *.attest=type=sbom
             *.attest=type=provenance,mode=max
-            ${{ steps.release_annotation.outputs.override }}
         env:
           REGISTRY_USER: ghcr.io/${{ github.repository_owner }}
