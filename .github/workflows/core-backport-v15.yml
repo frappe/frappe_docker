@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: version-15
+          # Three-way apply needs the original files from main's history.
+          fetch-depth: 0
           token: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
 
       - name: Open backport PR
