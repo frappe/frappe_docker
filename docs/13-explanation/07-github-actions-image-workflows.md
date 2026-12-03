@@ -81,12 +81,10 @@ The existing architecture matrix uses matching native runners and selects the
 same platform for Bake, Trivy, and the CI Compose services. This keeps builds,
 scans, tests, and size reports aligned with each job's intended architecture.
 
-`core-publish-images.yml` rebuilds the resolved application versions on native
-amd64 and arm64 runners. Each build has a 90-minute limit and pushes its images
-by digest. After both builds succeed, the workflow checks that each image index
-contains both architectures and their attestations, then tags the multi-platform
-images. Docker Hub receives `erpnext`, `base`, and `build`. GHCR receives `base`
-and `build`.
+`core-publish-images.yml` is the reusable workflow that:
+
+- rebuilds the resolved application versions and publishes images to Docker Hub
+- publishes `base` and `build` to GHCR
 
 The `base` and `build` images use the same Frappe Framework release tag on both
 registries. The `erpnext` image uses the ERPNext release tag.

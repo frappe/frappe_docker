@@ -149,4 +149,54 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish release tags
-        run: python3 .github/scripts/publish_images.py "$RUNNER_TEMP/publish-digests"
+        shell: bash
+        run: |
+          plans=$(mktemp -d "$RUNNER_TEMP/publish-plans.XXXXXX")
+
+          for group in default base-images; do
+            namespace="$DOCKER_HUB_NAMESPACE"
+            if [[ "$group" == base-images ]]; then
+              namespace="$GHCR_NAMESPACE"
+            fi
+            plan=$(REGISTRY_USER="$namespace" docker buildx bake -f docker-bake.hcl --print "$group")
+            targets=$(jq -er '.target | keys[]' <<< "$plan")
+
+            while IFS= read -r target; do
+              tags=$(jq -er --arg target "$target" '.target[$target].tags[] | select(length > 0)' <<< "$plan")
+              mapfile -t image_tags <<< "$tags"
+              repository="${image_tags[0]%:*}"
+
+              sources=()
+              for arch in amd64 arm64; do
+                digest=$(jq -er --arg target "$target" '
+                  .[$target]["containerimage.digest"] | strings | select(test("^sha256:[0-9a-f]{64}$"))
+                ' "$RUNNER_TEMP/publish-digests/$arch.json")
+                sources+=("$repository@$digest")
+              done
+
+              index=$(docker buildx imagetools create --dry-run "${sources[@]}")
+              if ! jq -e '
+                [.manifests[] | select(.platform.os == "linux")] as $images
+                | [.manifests[].annotations
+                  | select(.["vnd.docker.reference.type"] == "attestation-manifest")
+                  | .["vnd.docker.reference.digest"]] as $attested
+                | ($images | map(.platform.architecture) | sort) == ["amd64", "arm64"]
+                  and all($images[].digest; . as $digest | $attested | index($digest) != null)
+              ' <<< "$index" > /dev/null; then
+                echo "::error::$repository must contain one attested image for each release platform"
+                exit 1
+              fi
+
+              args=()
+              for tag in "${image_tags[@]}"; do
+                args+=(--tag "$tag")
+              done
+              printf '%s\n' "${args[@]}" "${sources[@]}" > "$plans/$group-$target.args"
+            done <<< "$targets"
+          done
+
+          # Validate all image indexes before updating any release tags.
+          for plan_file in "$plans"/*.args; do
+            mapfile -t args < "$plan_file"
+            docker buildx imagetools create "${args[@]}"
+          done
