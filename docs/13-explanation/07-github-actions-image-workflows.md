@@ -21,12 +21,7 @@ and publishes after tests pass. The weekly refresh can pick up updated base
 images and dependencies while the app tags stay the same. Publishing and
 example updates use the versions resolved by that run.
 
-### Enable v15 publishing
-
-Merge the branch-local workflow and the default-branch routing changes. Let any
-old v15 publishes on `main` finish, then set the repository Actions variable
-`V15_PUBLISH_ENABLED` to `true`. Use **Core / Build Stable** on `version-15` to
-verify the first release. Clearing the variable pauses v15 publishing.
+To refresh v15 independently, run **Core / Build Stable** on `version-15`.
 
 The example updater opens a PR on the release branch. Enable GitHub Actions
 to create PRs or supply a repository bot token as `RELEASE_PR_TOKEN`. The token
