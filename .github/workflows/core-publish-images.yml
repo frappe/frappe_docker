@@ -43,55 +43,42 @@ permissions:
   contents: read
   packages: write
 
+env:
+  FRAPPE_VERSION: ${{ inputs.frappe_version }}
+  ERPNEXT_VERSION: ${{ inputs.erpnext_version || 'develop' }}
+  PYTHON_VERSION: ${{ inputs.python_version }}
+  NODE_VERSION: ${{ inputs.node_version }}
+  DEBIAN_BASE: ${{ inputs.debian_base }}
+  INSTALL_WKHTMLTOPDF: ${{ inputs.install_wkhtmltopdf }}
+  DOCKER_HUB_NAMESPACE: frappe
+  GHCR_NAMESPACE: ghcr.io/${{ github.repository_owner }}
+
 jobs:
-  publish:
-    name: Publish
-    runs-on: ubuntu-latest
+  build:
+    name: Build release images (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup QEMU
-        uses: docker/setup-qemu-action@v4
-        with:
-          image: tonistiigi/binfmt:latest
-          platforms: all
-
       - name: Setup Buildx
         uses: docker/setup-buildx-action@v4
-
-      - name: Set resolved versions
-        run: |
-          echo "FRAPPE_VERSION=${{ inputs.frappe_version }}" >> "$GITHUB_ENV"
-          if [ -n "${{ inputs.erpnext_version }}" ]; then
-            echo "ERPNEXT_VERSION=${{ inputs.erpnext_version }}" >> "$GITHUB_ENV"
-          fi
-
-      - name: Set build args
-        run: |
-          {
-            echo "PYTHON_VERSION=${{ inputs.python_version }}"
-            echo "NODE_VERSION=${{ inputs.node_version }}"
-            echo "DEBIAN_BASE=${{ inputs.debian_base }}"
-            echo "INSTALL_WKHTMLTOPDF=${{ inputs.install_wkhtmltopdf }}"
-          } >> "$GITHUB_ENV"
 
       - name: Login to Docker Hub
         uses: docker/login-action@v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Push Docker Hub images
-        uses: docker/bake-action@v7.5.0
-        with:
-          source: .
-          push: true
-          set: |
-            *.platform=linux/amd64,linux/arm64
-            *.attest=type=sbom
-            *.attest=type=provenance,mode=max
 
       - name: Login to GHCR
         uses: docker/login-action@v4.8.0
@@ -100,15 +87,66 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push GHCR base images
+      - name: Push images by digest
+        id: bake
         uses: docker/bake-action@v7.5.0
         with:
-          targets: base-images
           source: .
-          push: true
+          files: docker-bake.hcl
           set: |
-            *.platform=linux/amd64,linux/arm64
+            *.platform=linux/${{ matrix.arch }}
+            *.tags=
             *.attest=type=sbom
             *.attest=type=provenance,mode=max
+            erpnext.output=type=image,name=${{ env.DOCKER_HUB_NAMESPACE }}/erpnext,push-by-digest=true,name-canonical=true,push=true
+            base.output=type=image,"name=${{ env.DOCKER_HUB_NAMESPACE }}/base,${{ env.GHCR_NAMESPACE }}/base",push-by-digest=true,name-canonical=true,push=true
+            build.output=type=image,"name=${{ env.DOCKER_HUB_NAMESPACE }}/build,${{ env.GHCR_NAMESPACE }}/build",push-by-digest=true,name-canonical=true,push=true
+
+      - name: Save build metadata
+        run: printf '%s\n' "$BAKE_METADATA" > "$RUNNER_TEMP/$IMAGE_ARCH.json"
         env:
-          REGISTRY_USER: ghcr.io/${{ github.repository_owner }}
+          BAKE_METADATA: ${{ steps.bake.outputs.metadata }}
+          IMAGE_ARCH: ${{ matrix.arch }}
+
+      - name: Upload build metadata
+        uses: actions/upload-artifact@v7
+        with:
+          name: publish-digests-${{ matrix.arch }}
+          path: ${{ runner.temp }}/${{ matrix.arch }}.json
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    name: Publish multi-platform images
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Download build metadata
+        uses: actions/download-artifact@v8
+        with:
+          pattern: publish-digests-*
+          path: ${{ runner.temp }}/publish-digests
+          merge-multiple: true
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish release tags
+        run: python3 .github/scripts/publish_images.py "$RUNNER_TEMP/publish-digests"

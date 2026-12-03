@@ -29,6 +29,7 @@ on:
       - .github/scripts/image_sizes.py
       - .github/scripts/test_image_sizes.py
       - .github/scripts/get_latest_tags.py
+      - .github/scripts/publish_images.py
       - .github/image-size-policy.json
 
   schedule:
