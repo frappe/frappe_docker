@@ -88,8 +88,10 @@ checking that both architectures contain the same Frappe and ERPNext revisions
 and that each image has an SBOM and provenance. It publishes `erpnext`, `base`,
 and `build` to Docker Hub and `base` and `build` to GHCR.
 
-If publishing stops because `develop` moved during the build, start a fresh
-workflow run to capture the current Frappe and ERPNext revisions.
+If publishing stops because `develop` moved after the run started, start a fresh
+workflow run to capture the current Frappe and ERPNext revisions. The publish
+job checks the branch tips again before updating the floating tags, including
+on retries.
 
 The `base` and `build` images use the same Frappe Framework release tag on both
 registries. The `erpnext` image uses the ERPNext release tag.

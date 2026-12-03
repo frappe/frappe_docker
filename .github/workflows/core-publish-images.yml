@@ -163,8 +163,8 @@ jobs:
           digests=$(jq -ce 'map_values(.["containerimage.digest"] | strings | select(test("^sha256:[0-9a-f]{64}$")))' <<< "$BAKE_METADATA")
           erpnext_digest=$(jq -er '.erpnext' <<< "$digests")
           revisions=$(regctl image get-file --platform "linux/$IMAGE_ARCH" \
-            "ocidir://$exports/erpnext@$erpnext_digest" /home/frappe/frappe-bench/sites/apps.json \
-            | jq -ce '{frappe: .frappe.resolution.commit_hash, erpnext: .erpnext.resolution.commit_hash}
+            "ocidir://$exports/erpnext@$erpnext_digest" /home/frappe/frappe-bench/app-revisions.json \
+            | jq -ce '{frappe, erpnext}
               | select(all(.[]; type == "string" and test("^[0-9a-f]{40}$")))')
           if ! jq -e --arg frappe "$FRAPPE_COMMIT" --arg erpnext "$ERPNEXT_COMMIT" '
             ($frappe == "" or .frappe == $frappe) and ($erpnext == "" or .erpnext == $erpnext)
@@ -198,6 +198,9 @@ jobs:
   publish:
     name: Publish multi-platform images
     needs: [prepare, build]
+    concurrency:
+      group: ${{ (needs.prepare.outputs.frappe_commit || needs.prepare.outputs.erpnext_commit) && 'core-publish-develop' || needs.prepare.outputs.artifact_prefix }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -234,6 +237,9 @@ jobs:
 
       - name: Publish release tags
         shell: bash
+        env:
+          FRAPPE_COMMIT: ${{ needs.prepare.outputs.frappe_commit }}
+          ERPNEXT_COMMIT: ${{ needs.prepare.outputs.erpnext_commit }}
         run: |
           plans=$(mktemp -d "$RUNNER_TEMP/publish-plans.XXXXXX")
           metadata="$RUNNER_TEMP/publish-digests"
@@ -298,7 +304,21 @@ jobs:
             done <<< "$targets"
           done
 
-          # Validate all image indexes before updating any release tags.
+          check_develop_revision() {
+            local app="$1" expected="$2" current
+            if [[ -z "$expected" ]]; then
+              return
+            fi
+            current=$(git ls-remote --exit-code "https://github.com/frappe/$app" refs/heads/develop | cut -f1)
+            if [[ "$current" != "$expected" ]]; then
+              echo "::error::$app develop moved since the release started. Start a new workflow run."
+              exit 1
+            fi
+          }
+
+          # Check the branches after validating the indexes so retries cannot publish superseded images.
+          check_develop_revision frappe "$FRAPPE_COMMIT"
+          check_develop_revision erpnext "$ERPNEXT_COMMIT"
           for plan_file in "$plans"/*.args; do
             mapfile -t args < "$plan_file"
             docker buildx imagetools create "${args[@]}"
