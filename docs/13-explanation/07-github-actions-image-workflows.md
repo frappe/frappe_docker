@@ -24,13 +24,7 @@ pass. It also refreshes base images and install-time dependencies while the
 app tags stay the same. Upstream release requests, relevant branch pushes, and
 manual dispatches can publish between weekly runs.
 
-### v15 publishing cutover
-
-Merge the `version-15` release workflow first, then merge the `main` routing
-change. Wait for any old main-based v15 publishing jobs to finish and set the
-repository Actions variable `V15_PUBLISH_ENABLED` to `true`. Verify the first
-publish by running **Core / Build Stable** on `version-15`. Clear the variable
-to pause v15 publishing.
+To refresh v15 independently, run **Core / Build Stable** on `version-15`.
 
 The v15 publisher updates its examples through a PR. The example updater and
 backport job use `RELEASE_PR_TOKEN` if present, or the built-in token when the
