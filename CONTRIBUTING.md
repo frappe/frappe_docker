@@ -6,6 +6,19 @@ On each PR that contains changes relevant to Docker builds, images are being bui
 
 > :evergreen_tree: Please be considerate when pushing commits and opening PR for multiple branches, as the process of building images uses energy and contributes to global warming.
 
+## Choose a target branch
+
+Open general PRs against `main`. Target `version-15` directly for changes
+specific to Frappe v15.
+
+If a change on `main` also belongs on v15, add `backport-v15` before merging the
+PR. The backport workflow opens a linked PR targeting `version-15`. If you add
+the label after merging, run **Core / Backport v15** on `main` and enter the PR
+number. Open a manual backport PR when the patch conflicts with the v15 recipe.
+
+See the [supported release branches](docs/12-reference/01-repository-versioning-policy.md#supported-release-branches)
+for the maintenance window and the next major transition.
+
 ## Pull Request Process
 
 1. Run the relevant local checks before submitting
@@ -110,7 +123,10 @@ New Compose overrides must be included in the validation registry at `tests/comp
 
 ## Documentation
 
-Documentation lives in `docs/` and is published with VitePress from the same Markdown files. Follow [Diataxis](https://diataxis.fr/start-here/) to choose a page's purpose. The repository uses these four categories, in this order:
+Documentation lives in `docs/`. The public VitePress site is built from `main`
+and focuses on the current stable Frappe major. Document v15-specific changes on
+`version-15` alongside the recipes they describe. Follow [Diataxis](https://diataxis.fr/start-here/)
+to choose a page's purpose. The repository uses these four categories, in this order:
 
 | Category      | Reader need                                                | Location               |
 | ------------- | ---------------------------------------------------------- | ---------------------- |
@@ -133,13 +149,10 @@ Follow the [repository versioning policy](docs/12-reference/01-repository-versio
 
 # Frappe and ERPNext updates
 
-Upstream releases and the weekly stable refresh enter through `main`. It
-publishes v16 and dispatches publishing to `version-15` for v15.
-
-For a shared fix, add the `backport-v15` label before merging the PR to `main`.
-The backport workflow opens a linked PR targeting `version-15`. If you add the
-label after merging, run **Core / Backport v15** on `main` and enter the PR
-number. Use a manual backport PR when the patch conflicts with the v15 recipe.
+Upstream releases and the weekly stable refresh enter through `main`. The v16
+build runs on `main` and the v15 build runs on `version-15`. See the
+[stable release triggers](docs/13-explanation/07-github-actions-image-workflows.md#stable-release-triggers)
+for when each branch tests and publishes images.
 
 # Maintenance
 
@@ -148,9 +161,8 @@ In case of new release of Debian. e.g. bookworm to trixie. Change following file
 - `images/production/Containerfile` and `images/custom/Containerfile`: Change the files to use new debian release, make sure new python version tag that is available on new debian release image. Make sure apt-get packages and wkhtmltopdf version are also upgraded accordingly.
 - `images/bench/Dockerfile`: Change the files to use new debian release. Make sure apt-get packages and wkhtmltopdf version are also upgraded accordingly.
 
-Change following files on release of ERPNext
-
-- `.github/workflows/core-build-stable.yml`: Add the new release step under `jobs` and remove the unmaintained one. e.g. In case v12, v13 available, v14 will be added and v12 will be removed on release of v14. Also change the `needs:` for later steps to `v14` from `v13`.
+Follow the [supported release branch policy](docs/12-reference/01-repository-versioning-policy.md#supported-release-branches)
+when adopting a new stable Frappe major and updating the workflow routing.
 
 ## GitHub Actions conventions
 
