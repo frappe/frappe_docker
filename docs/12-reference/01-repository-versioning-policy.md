@@ -6,6 +6,21 @@ title: Repository Versioning
 
 Repository release versions help users understand the impact of changes to this repository's deployment recipes, build definitions, and supporting workflows.
 
+## Supported release branches
+
+`main` follows the latest stable Frappe major. The immediately preceding major
+has a `version-<major>` maintenance branch. Today, `main` serves Frappe v16 and
+`version-15` serves Frappe v15.
+
+When we adopt Frappe v17, we will branch `version-16` from the last v16 recipe on
+`main`, move v16 maintenance there, and update `main` for v17. We will retire
+`version-15` from active maintenance at that point. Routine v15 fixes, backports,
+and releases end with that transition.
+
+Each supported branch owns its Containerfiles, Bake definitions, Compose files,
+and tests. See the [image build and release pipeline](../13-explanation/07-github-actions-image-workflows.md#stable-release-triggers)
+for the triggers that build each line.
+
 ## Compatibility scope
 
 Compatibility is assessed against documented supported configurations and interfaces, runtime and persistent-data requirements, and build and deployment workflows, including platform support. This is a project-specific use of `MAJOR.MINOR.PATCH`; it does not promise strict SemVer compatibility across every previously usable toolchain or environment.
@@ -36,7 +51,12 @@ Release notes for impactful changes must explain affected users, compatibility i
 
 Repository recipe releases are separate from Frappe/ERPNext application versions and image tags, and from Helm chart versions. Each stream has its own compatibility and upgrade requirements; do not infer one version number from another. Scheduled image rebuilds refresh image contents and do not, by themselves, constitute a repository recipe release.
 
-Stable recipe Git tags include the target Frappe major as build metadata, for
-example `v4.3.0+f15` for Frappe 15. Each Frappe line advances its own recipe
-version and can release independently. When selecting the newest recipe,
-filter tags by Frappe major before comparing their recipe versions.
+Stable recipe Git tags use `v<recipe-version>+f<frappe-major>`. For example,
+`v4.4.0+f16` identifies frappe_docker recipe version `4.4.0` for Frappe v16 on
+`main`. The `+f15` suffix identifies recipes for Frappe v15 on `version-15`.
+Use the [published v15 tag `v.4.4.0+f15`](https://github.com/frappe/frappe_docker/releases/tag/v.4.4.0%2Bf15)
+when pinning the first v15 recipe release.
+
+Each Frappe line advances its recipe version independently. Filter tags by the
+Frappe major suffix before comparing recipe versions. The suffix stays with the
+release line when it moves from `main` to a maintenance branch.

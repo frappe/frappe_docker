@@ -10,26 +10,48 @@ For caller instructions, see [Build app images with GitHub Actions](../11-how-to
 
 ## Stable release lines
 
-`main` accepts the existing Frappe and ERPNext release dispatches and refreshes
-stable images weekly. It runs v16 locally and dispatches v15 with
-`ref: version-15`. Each release line builds, tests, and publishes from its own
-checkout. PRs build and test the proposed merge on the target branch.
+The [supported release branches](../12-reference/01-repository-versioning-policy.md#supported-release-branches)
+are `main` for v16 and `version-15` for v15. Each branch has its own **Core /
+Build Stable** workflow and runs with that branch's Containerfiles, Bake
+definitions, Compose files, and tests.
+
+### Stable release triggers
+
+The PR and push path filters cover core image recipes, Compose files, Bake
+definitions, tests, and related CI files.
+
+| Trigger                                                                            | Where it runs and what it does                                                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PR targeting `main` or `version-15` with changes that match the image path filters | **Core / Build Stable** builds and tests the proposed merge for the target branch's release line.                                                                                                                                        |
+| Push to either release branch with changes that match the image path filters       | **Core / Build Stable** builds, tests, and publishes that branch's release line.                                                                                                                                                         |
+| Frappe or ERPNext release                                                          | The upstream dispatch enters through **Legacy / Build Stable** on `main`, which calls **Core / Build Stable** on `main`. The core workflow also accepts `repository_dispatch`. It runs v16 on `main` and dispatches v15 on `version-15`. |
+| Weekly stable refresh                                                              | **Core / Build Stable** runs on `main` on Sundays at 03:47 UTC. It runs v16 on `main` and dispatches v15 on `version-15`.                                                                                                                |
+| Manual **Core / Build Stable** run                                                 | Select `main` to run both release lines, or `version-15` to refresh v15 independently.                                                                                                                                                   |
 
 The v15 dispatch runs alongside the v16 workflow call on `main`. It can
 request a build on `version-15` while v16 is queued. Each branch serializes its
 own builds and publishing jobs.
 
-The weekly run builds the latest stable app tags and publishes after tests
-pass. It also refreshes base images and install-time dependencies while the
-app tags stay the same. Upstream release requests, relevant branch pushes, and
-manual dispatches can publish between weekly runs.
-
-To refresh v15 independently, run **Core / Build Stable** on `version-15`.
+Release runs publish after tests pass. The weekly refresh picks up current
+base images and install-time dependencies even when the app tags stay the same.
 
 The v15 publisher updates its examples through a PR. The example updater and
 backport job use `RELEASE_PR_TOKEN` if present, or the built-in token when the
 repository permits GitHub Actions to open PRs. The token needs repository
 contents and pull-request write access.
+
+## Other workflow triggers
+
+| Workflow                                | Where it runs and what triggers it                                                                                                                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Core / Build Develop**                | Runs on `main` on Mondays at 03:17 UTC or by manual dispatch, including through **Legacy / Build Develop**. Eligible builds publish develop images. PRs to `main` that match its path filters run the tests. |
+| **Core / Build Bench**                  | Runs on `main` daily at 00:00 UTC and by manual dispatch to test and publish the shared Bench image. Matching PRs to either release branch test Bench. Manual runs on `version-15` also run the test build.  |
+| **Core / Report PR Build**              | Runs from `main` after a stable PR build completes on either branch. It posts the tested release line's image sizes and timings on the PR.                                                                   |
+| **Core / Backport v15**                 | A push to `main` checks newly merged PRs for the `backport-v15` label and opens a PR against `version-15`. Maintainers can run it manually on `main` with a merged, labeled PR number.                       |
+| **Lint**                                | Runs on pushes to and PRs targeting `main` or `version-15`, using the corresponding branch's lint workflow.                                                                                                  |
+| **Docs / Publish Site**                 | PRs targeting `main` that change the docs or site workflow run a site build, as do merge-queue checks. Matching pushes to `main` build and deploy the public site. Run manual site deployments from `main`.  |
+| **Dependabot**                          | Reads its configuration from `main`. The v15 entries open weekly version updates for GitHub Actions and Compose proxy images against `version-15`.                                                           |
+| **Mark stale issues and pull requests** | Runs daily from `main` at 00:00 UTC.                                                                                                                                                                         |
 
 ## Workflow roles
 
@@ -74,6 +96,11 @@ registries. The `erpnext` image uses the ERPNext release tag.
 - consume existing `base` and `build` images
 - install the requested app into the final image
 - optionally push the final app image to the caller's registry
+
+The downstream workflow decides when to call it. The official builder selects
+`version-15` for v15 image tags and `main` for other tags unless the caller
+specifies a builder ref. See the [app build workflow reference](../12-reference/02-app-build-workflow.md)
+for the supported inputs.
 
 ## Current flow
 
