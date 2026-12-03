@@ -54,8 +54,35 @@ env:
   GHCR_NAMESPACE: ghcr.io/${{ github.repository_owner }}
 
 jobs:
+  prepare:
+    name: Prepare release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      artifact_prefix: ${{ steps.release.outputs.artifact_prefix }}
+      frappe_commit: ${{ steps.release.outputs.frappe_commit }}
+      erpnext_commit: ${{ steps.release.outputs.erpnext_commit }}
+    steps:
+      - name: Record release identity and moving branch revisions
+        id: release
+        shell: bash
+        env:
+          CHECK_RUN_ID: ${{ job.check_run_id }}
+        run: |
+          : "${CHECK_RUN_ID:?Check run ID is required to scope release artifacts}"
+          echo "artifact_prefix=publish-digests-$CHECK_RUN_ID" >> "$GITHUB_OUTPUT"
+          if [[ "$FRAPPE_VERSION" == develop ]]; then
+            frappe=$(git ls-remote --exit-code https://github.com/frappe/frappe refs/heads/develop | cut -f1)
+            echo "frappe_commit=$frappe" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$ERPNEXT_VERSION" == develop ]]; then
+            erpnext=$(git ls-remote --exit-code https://github.com/frappe/erpnext refs/heads/develop | cut -f1)
+            echo "erpnext_commit=$erpnext" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build release images (${{ matrix.arch }})
+    needs: prepare
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -74,6 +101,11 @@ jobs:
       - name: Setup Buildx
         uses: docker/setup-buildx-action@v4
 
+      - name: Setup regctl
+        uses: regclient/actions/regctl-installer@dd58ad94f76adb73d8ac1bf75ed25f01545d5b32 # v0.2.0
+        with:
+          release: v0.11.7
+
       - name: Login to Docker Hub
         uses: docker/login-action@v4.8.0
         with:
@@ -87,38 +119,85 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push images by digest
+      - name: Prepare image exports
+        shell: bash
+        run: |
+          exports="$RUNNER_TEMP/release-exports"
+          mkdir -p "$exports"
+          REGISTRY_USER="$DOCKER_HUB_NAMESPACE" docker buildx bake -f docker-bake.hcl --print default > "$exports/hub.json"
+          REGISTRY_USER="$GHCR_NAMESPACE" docker buildx bake -f docker-bake.hcl --print base-images > "$exports/ghcr.json"
+          jq -s '
+            .[0].target as $hub | .[1].target as $ghcr
+            | $hub | with_entries(.value = ((.value.tags + ($ghcr[.key].tags // [])) | map(select(length > 0))))
+          ' "$exports/hub.json" "$exports/ghcr.json" > "$exports/tags.json"
+
+          # Keep the release names and in-index attestations when exporting locally.
+          jq --arg dir "$exports" '
+            {target: with_entries(.key as $target | .value = {
+              tags: .value, output: ["type=oci,tar=false,oci-artifact=false,dest=\($dir)/\($target)"]
+            })}
+          ' "$exports/tags.json" > "$exports/bake.json"
+
+      - name: Build images with release attestations
         id: bake
         uses: docker/bake-action@v7.5.0
         with:
           source: .
-          files: docker-bake.hcl
+          files: |
+            docker-bake.hcl
+            ${{ runner.temp }}/release-exports/bake.json
           set: |
             *.platform=linux/${{ matrix.arch }}
-            *.tags=
             *.attest=type=sbom
             *.attest=type=provenance,mode=max
-            erpnext.output=type=image,name=${{ env.DOCKER_HUB_NAMESPACE }}/erpnext,push-by-digest=true,name-canonical=true,push=true
-            base.output=type=image,"name=${{ env.DOCKER_HUB_NAMESPACE }}/base,${{ env.GHCR_NAMESPACE }}/base",push-by-digest=true,name-canonical=true,push=true
-            build.output=type=image,"name=${{ env.DOCKER_HUB_NAMESPACE }}/build,${{ env.GHCR_NAMESPACE }}/build",push-by-digest=true,name-canonical=true,push=true
 
-      - name: Save build metadata
-        run: printf '%s\n' "$BAKE_METADATA" > "$RUNNER_TEMP/$IMAGE_ARCH.json"
+      - name: Verify source revisions and push images by digest
+        shell: bash
         env:
           BAKE_METADATA: ${{ steps.bake.outputs.metadata }}
           IMAGE_ARCH: ${{ matrix.arch }}
+          FRAPPE_COMMIT: ${{ needs.prepare.outputs.frappe_commit }}
+          ERPNEXT_COMMIT: ${{ needs.prepare.outputs.erpnext_commit }}
+        run: |
+          exports="$RUNNER_TEMP/release-exports"
+          digests=$(jq -ce 'map_values(.["containerimage.digest"] | strings | select(test("^sha256:[0-9a-f]{64}$")))' <<< "$BAKE_METADATA")
+          erpnext_digest=$(jq -er '.erpnext' <<< "$digests")
+          revisions=$(regctl image get-file --platform "linux/$IMAGE_ARCH" \
+            "ocidir://$exports/erpnext@$erpnext_digest" /home/frappe/frappe-bench/sites/apps.json \
+            | jq -ce '{frappe: .frappe.resolution.commit_hash, erpnext: .erpnext.resolution.commit_hash}
+              | select(all(.[]; type == "string" and test("^[0-9a-f]{40}$")))')
+          if ! jq -e --arg frappe "$FRAPPE_COMMIT" --arg erpnext "$ERPNEXT_COMMIT" '
+            ($frappe == "" or .frappe == $frappe) and ($erpnext == "" or .erpnext == $erpnext)
+          ' <<< "$revisions" > /dev/null; then
+            echo "::error::Develop moved since the release started. Start a new workflow run."
+            exit 1
+          fi
+
+          targets=$(jq -er 'keys[]' "$exports/tags.json")
+          while IFS= read -r target; do
+            digest=$(jq -er --arg target "$target" '.[$target]' <<< "$digests")
+            repositories=$(jq -er --arg target "$target" '
+              .[$target] | map(sub(":[^/:]+$"; "")) | unique[]
+            ' "$exports/tags.json")
+            while IFS= read -r repository; do
+              regctl image copy "ocidir://$exports/$target@$digest" "$repository@$digest"
+            done <<< "$repositories"
+          done <<< "$targets"
+
+          jq -n --argjson digests "$digests" --argjson revisions "$revisions" \
+            '{digests: $digests, revisions: $revisions}' > "$RUNNER_TEMP/$IMAGE_ARCH.json"
 
       - name: Upload build metadata
         uses: actions/upload-artifact@v7
         with:
-          name: publish-digests-${{ matrix.arch }}
+          name: ${{ needs.prepare.outputs.artifact_prefix }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/${{ matrix.arch }}.json
           if-no-files-found: error
           overwrite: true
 
   publish:
     name: Publish multi-platform images
-    needs: build
+    needs: [prepare, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -128,10 +207,15 @@ jobs:
       - name: Setup Buildx
         uses: docker/setup-buildx-action@v4
 
+      - name: Setup regctl
+        uses: regclient/actions/regctl-installer@dd58ad94f76adb73d8ac1bf75ed25f01545d5b32 # v0.2.0
+        with:
+          release: v0.11.7
+
       - name: Download build metadata
         uses: actions/download-artifact@v8
         with:
-          pattern: publish-digests-*
+          pattern: ${{ needs.prepare.outputs.artifact_prefix }}-*
           path: ${{ runner.temp }}/publish-digests
           merge-multiple: true
 
@@ -152,6 +236,12 @@ jobs:
         shell: bash
         run: |
           plans=$(mktemp -d "$RUNNER_TEMP/publish-plans.XXXXXX")
+          metadata="$RUNNER_TEMP/publish-digests"
+          if ! jq -es 'length == 2 and .[0].revisions == .[1].revisions' \
+            "$metadata/amd64.json" "$metadata/arm64.json" > /dev/null; then
+            echo "::error::Release builds contain different Frappe or ERPNext revisions."
+            exit 1
+          fi
 
           for group in default base-images; do
             namespace="$DOCKER_HUB_NAMESPACE"
@@ -169,23 +259,36 @@ jobs:
               sources=()
               for arch in amd64 arm64; do
                 digest=$(jq -er --arg target "$target" '
-                  .[$target]["containerimage.digest"] | strings | select(test("^sha256:[0-9a-f]{64}$"))
-                ' "$RUNNER_TEMP/publish-digests/$arch.json")
+                  .digests[$target] | strings | select(test("^sha256:[0-9a-f]{64}$"))
+                ' "$metadata/$arch.json")
                 sources+=("$repository@$digest")
               done
 
               index=$(docker buildx imagetools create --dry-run "${sources[@]}")
               if ! jq -e '
-                [.manifests[] | select(.platform.os == "linux")] as $images
-                | [.manifests[].annotations
-                  | select(.["vnd.docker.reference.type"] == "attestation-manifest")
-                  | .["vnd.docker.reference.digest"]] as $attested
-                | ($images | map(.platform.architecture) | sort) == ["amd64", "arm64"]
-                  and all($images[].digest; . as $digest | $attested | index($digest) != null)
+                [.manifests[] | select(.platform.os == "linux") | .platform.architecture]
+                | sort == ["amd64", "arm64"]
               ' <<< "$index" > /dev/null; then
-                echo "::error::$repository must contain one attested image for each release platform"
+                echo "::error::$repository must contain one image for each release platform"
                 exit 1
               fi
+              platform_digests=$(jq -er '.manifests[] | select(.platform.os == "linux") | .digest' <<< "$index")
+              while IFS= read -r digest; do
+                attestations=$(jq -er --arg digest "$digest" '
+                  .manifests[] | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest"
+                                        and .annotations["vnd.docker.reference.digest"] == $digest) | .digest
+                ' <<< "$index")
+                if ! while IFS= read -r attestation; do
+                  regctl manifest get --format raw-body "$repository@$attestation" || exit 1
+                done <<< "$attestations" | jq -es '
+                  [.[].layers[] | .annotations["in-toto.io/predicate-type"] // ""] as $types
+                  | any($types[]; . == "https://spdx.dev/Document")
+                    and any($types[]; startswith("https://slsa.dev/provenance/"))
+                ' > /dev/null; then
+                  echo "::error::$repository@$digest must contain SBOM and provenance attestations"
+                  exit 1
+                fi
+              done <<< "$platform_digests"
 
               args=()
               for tag in "${image_tags[@]}"; do
