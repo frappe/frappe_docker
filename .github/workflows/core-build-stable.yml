@@ -56,8 +56,7 @@ jobs:
     if: >-
       ${{ github.repository == 'frappe/frappe_docker' &&
         github.ref == 'refs/heads/version-15' &&
-        github.event_name != 'pull_request' &&
-        vars.V15_PUBLISH_ENABLED == 'true' }}
+        github.event_name != 'pull_request' }}
     needs: v15_test
     permissions:
       contents: read
