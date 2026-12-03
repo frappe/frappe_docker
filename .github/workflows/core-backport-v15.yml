@@ -1,26 +1,81 @@
 name: Core / Backport v15
 
 on:
-  pull_request_target:
+  push:
     branches:
       - main
-    types: [closed, labeled]
-
-permissions:
-  contents: write
-  pull-requests: write
-
-concurrency:
-  group: backport-v15-${{ github.event.pull_request.number }}
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Number of the merged PR labeled backport-v15
+        required: true
+        type: string
 
 jobs:
-  backport:
-    if: >-
-      ${{ github.repository == 'frappe/frappe_docker' &&
-        github.event.pull_request.merged &&
-        contains(github.event.pull_request.labels.*.name, 'backport-v15') &&
-        (github.event.action == 'closed' || github.event.label.name == 'backport-v15') }}
+  select_prs:
+    name: Select v15 backports
+    if: ${{ github.repository == 'frappe/frappe_docker' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      prs: ${{ steps.select.outputs.prs }}
+    steps:
+      - uses: actions/checkout@v7
+        if: ${{ github.event_name == 'push' }}
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find merged PRs labeled backport-v15
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]]; then
+            if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+              echo '::error::Enter a positive PR number.'
+              exit 1
+            fi
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" | jq -r '
+              select(.merged_at != null and .base.ref == "main")
+              | select(any(.labels[]?; .name == "backport-v15")) | .number')
+            if [[ -z "$pr" ]]; then
+              echo "::error::PR #$PR_NUMBER must be merged into main and labeled backport-v15."
+              exit 1
+            fi
+            prs="[$pr]"
+          elif [[ "$BEFORE" == '0000000000000000000000000000000000000000' ]]; then
+            prs='[]'
+          else
+            # First-parent history includes merge commits and the tips of rebased PRs.
+            prs=$(git rev-list --first-parent "$BEFORE..$GITHUB_SHA" |
+              while IFS= read -r commit; do
+                gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" |
+                  jq -r --arg commit "$commit" '
+                    .[] | select(.merge_commit_sha == $commit and .merged_at != null and .base.ref == "main")
+                    | select(any(.labels[]?; .name == "backport-v15")) | .number' || exit 1
+              done | jq -cs 'unique')
+          fi
+          echo "prs=$prs" >> "$GITHUB_OUTPUT"
+
+  backport:
+    needs: select_prs
+    if: ${{ needs.select_prs.outputs.prs != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJSON(needs.select_prs.outputs.prs) }}
+    concurrency:
+      group: backport-v15-${{ matrix.pr }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,7 +87,7 @@ jobs:
       - name: Open backport PR
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ matrix.pr }}
         run: |
           set -euo pipefail
           branch="backport/v15-pr-${PR_NUMBER}"

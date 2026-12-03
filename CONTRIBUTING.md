@@ -136,9 +136,10 @@ Follow the [repository versioning policy](docs/12-reference/01-repository-versio
 Upstream releases and the weekly stable refresh enter through `main`. It
 publishes v16 and dispatches publishing to `version-15` for v15.
 
-For a shared fix, add the `backport-v15` label before or after merging the PR
-to `main`. The backport workflow opens a linked PR targeting `version-15`.
-Use a manual backport PR when the patch conflicts with the v15 recipe.
+For a shared fix, add the `backport-v15` label before merging the PR to `main`.
+The backport workflow opens a linked PR targeting `version-15`. If you add the
+label after merging, run **Core / Backport v15** on `main` and enter the PR
+number. Use a manual backport PR when the patch conflicts with the v15 recipe.
 
 # Maintenance
 
