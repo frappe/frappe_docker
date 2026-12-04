@@ -43,55 +43,64 @@ permissions:
   contents: read
   packages: write
 
+env:
+  FRAPPE_VERSION: ${{ inputs.frappe_version }}
+  ERPNEXT_VERSION: ${{ inputs.erpnext_version || 'version-15' }}
+  PYTHON_VERSION: ${{ inputs.python_version }}
+  NODE_VERSION: ${{ inputs.node_version }}
+  DEBIAN_BASE: ${{ inputs.debian_base }}
+  INSTALL_WKHTMLTOPDF: ${{ inputs.install_wkhtmltopdf }}
+  DOCKER_HUB_NAMESPACE: frappe
+  GHCR_NAMESPACE: ghcr.io/${{ github.repository_owner }}
+
 jobs:
-  publish:
-    name: Publish
+  prepare:
+    name: Prepare release
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      artifact_prefix: ${{ steps.release.outputs.artifact_prefix }}
+    steps:
+      - name: Scope release artifacts
+        id: release
+        shell: bash
+        env:
+          CHECK_RUN_ID: ${{ job.check_run_id }}
+        run: |
+          : "${CHECK_RUN_ID:?Check run ID is required to scope release artifacts}"
+          echo "artifact_prefix=publish-digests-$CHECK_RUN_ID" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build release images (${{ matrix.arch }})
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup QEMU
-        uses: docker/setup-qemu-action@v4
-        with:
-          image: tonistiigi/binfmt:latest
-          platforms: all
-
       - name: Setup Buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: Set resolved versions
-        run: |
-          echo "FRAPPE_VERSION=${{ inputs.frappe_version }}" >> "$GITHUB_ENV"
-          if [ -n "${{ inputs.erpnext_version }}" ]; then
-            echo "ERPNEXT_VERSION=${{ inputs.erpnext_version }}" >> "$GITHUB_ENV"
-          fi
-
-      - name: Set build args
-        run: |
-          {
-            echo "PYTHON_VERSION=${{ inputs.python_version }}"
-            echo "NODE_VERSION=${{ inputs.node_version }}"
-            echo "DEBIAN_BASE=${{ inputs.debian_base }}"
-            echo "INSTALL_WKHTMLTOPDF=${{ inputs.install_wkhtmltopdf }}"
-          } >> "$GITHUB_ENV"
+      - name: Setup regctl
+        uses: regclient/actions/regctl-installer@dd58ad94f76adb73d8ac1bf75ed25f01545d5b32 # v0.2.0
+        with:
+          release: v0.11.7
 
       - name: Login to Docker Hub
         uses: docker/login-action@v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Push Docker Hub images
-        uses: docker/bake-action@v7.5.0
-        with:
-          source: .
-          push: true
-          set: |
-            *.platform=linux/amd64,linux/arm64
-            *.attest=type=sbom
-            *.attest=type=provenance,mode=max
 
       - name: Login to GHCR
         uses: docker/login-action@v4.8.0
@@ -100,15 +109,183 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push GHCR base images
+      - name: Prepare image exports
+        shell: bash
+        run: |
+          exports="$RUNNER_TEMP/release-exports"
+          mkdir -p "$exports"
+          REGISTRY_USER="$DOCKER_HUB_NAMESPACE" docker buildx bake -f docker-bake.hcl --print default > "$exports/hub.json"
+          REGISTRY_USER="$GHCR_NAMESPACE" docker buildx bake -f docker-bake.hcl --print base-images > "$exports/ghcr.json"
+          jq -s '
+            .[0].target as $hub | .[1].target as $ghcr
+            | $hub | with_entries(.value = ((.value.tags + ($ghcr[.key].tags // [])) | map(select(length > 0))))
+          ' "$exports/hub.json" "$exports/ghcr.json" > "$exports/tags.json"
+
+          # Keep the release names and in-index attestations when exporting locally.
+          jq --arg dir "$exports" '
+            {target: with_entries(.key as $target | .value = {
+              tags: .value, output: ["type=oci,tar=false,oci-artifact=false,dest=\($dir)/\($target)"]
+            })}
+          ' "$exports/tags.json" > "$exports/bake.json"
+
+      - name: Build images with release attestations
+        id: bake
         uses: docker/bake-action@v7.5.0
         with:
-          targets: base-images
           source: .
-          push: true
+          files: |
+            docker-bake.hcl
+            ${{ runner.temp }}/release-exports/bake.json
           set: |
-            *.platform=linux/amd64,linux/arm64
+            *.platform=linux/${{ matrix.arch }}
             *.attest=type=sbom
             *.attest=type=provenance,mode=max
+
+      - name: Verify source revisions and push images by digest
+        shell: bash
         env:
-          REGISTRY_USER: ghcr.io/${{ github.repository_owner }}
+          BAKE_METADATA: ${{ steps.bake.outputs.metadata }}
+          IMAGE_ARCH: ${{ matrix.arch }}
+        run: |
+          exports="$RUNNER_TEMP/release-exports"
+          digests=$(jq -ce --slurpfile tags "$exports/tags.json" '
+            . as $metadata
+            | $tags[0] | with_entries(.value = $metadata[.key]["containerimage.digest"])
+            | select(all(.[]; type == "string" and test("^sha256:[0-9a-f]{64}$")))
+          ' <<< "$BAKE_METADATA")
+          erpnext_digest=$(jq -er '.erpnext' <<< "$digests")
+          revisions=$(regctl image get-file --platform "linux/$IMAGE_ARCH" \
+            "ocidir://$exports/erpnext@$erpnext_digest" /home/frappe/frappe-bench/app-revisions.json \
+            | jq -ce '{frappe, erpnext}
+              | select(all(.[]; type == "string" and test("^[0-9a-f]{40}$")))')
+
+          targets=$(jq -er 'keys[]' "$exports/tags.json")
+          while IFS= read -r target; do
+            digest=$(jq -er --arg target "$target" '.[$target]' <<< "$digests")
+            repositories=$(jq -er --arg target "$target" '
+              .[$target] | map(sub(":[^/:]+$"; "")) | unique[]
+            ' "$exports/tags.json")
+            while IFS= read -r repository; do
+              regctl image copy "ocidir://$exports/$target@$digest" "$repository@$digest"
+            done <<< "$repositories"
+          done <<< "$targets"
+
+          jq -n --argjson digests "$digests" --argjson revisions "$revisions" \
+            '{digests: $digests, revisions: $revisions}' > "$RUNNER_TEMP/$IMAGE_ARCH.json"
+
+      - name: Upload build metadata
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.artifact_prefix }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/${{ matrix.arch }}.json
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    name: Publish multi-platform images
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Setup regctl
+        uses: regclient/actions/regctl-installer@dd58ad94f76adb73d8ac1bf75ed25f01545d5b32 # v0.2.0
+        with:
+          release: v0.11.7
+
+      - name: Download build metadata
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ needs.prepare.outputs.artifact_prefix }}-*
+          path: ${{ runner.temp }}/publish-digests
+          merge-multiple: true
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish release tags
+        shell: bash
+        run: |
+          plans=$(mktemp -d "$RUNNER_TEMP/publish-plans.XXXXXX")
+          metadata="$RUNNER_TEMP/publish-digests"
+          if ! jq -es 'length == 2 and .[0].revisions == .[1].revisions' \
+            "$metadata/amd64.json" "$metadata/arm64.json" > /dev/null; then
+            echo "::error::Release builds contain different Frappe or ERPNext revisions."
+            exit 1
+          fi
+
+          for group in default base-images; do
+            namespace="$DOCKER_HUB_NAMESPACE"
+            if [[ "$group" == base-images ]]; then
+              namespace="$GHCR_NAMESPACE"
+            fi
+            plan=$(REGISTRY_USER="$namespace" docker buildx bake -f docker-bake.hcl --print "$group")
+            targets=$(jq -er '.target | keys[]' <<< "$plan")
+
+            while IFS= read -r target; do
+              tags=$(jq -er --arg target "$target" '.target[$target].tags[] | select(length > 0)' <<< "$plan")
+              mapfile -t image_tags <<< "$tags"
+              repository="${image_tags[0]%:*}"
+
+              sources=()
+              for arch in amd64 arm64; do
+                digest=$(jq -er --arg target "$target" '
+                  .digests[$target] | strings | select(test("^sha256:[0-9a-f]{64}$"))
+                ' "$metadata/$arch.json")
+                sources+=("$repository@$digest")
+              done
+
+              index=$(docker buildx imagetools create --dry-run "${sources[@]}")
+              if ! jq -e '
+                [.manifests[] | select(.platform.os == "linux") | .platform.architecture]
+                | sort == ["amd64", "arm64"]
+              ' <<< "$index" > /dev/null; then
+                echo "::error::$repository must contain one image for each release platform"
+                exit 1
+              fi
+              platform_digests=$(jq -er '.manifests[] | select(.platform.os == "linux") | .digest' <<< "$index")
+              while IFS= read -r digest; do
+                attestations=$(jq -er --arg digest "$digest" '
+                  .manifests[] | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest"
+                                        and .annotations["vnd.docker.reference.digest"] == $digest) | .digest
+                ' <<< "$index")
+                if ! while IFS= read -r attestation; do
+                  regctl manifest get --format raw-body "$repository@$attestation" || exit 1
+                done <<< "$attestations" | jq -es '
+                  [.[].layers[] | .annotations["in-toto.io/predicate-type"] // ""] as $types
+                  | any($types[]; . == "https://spdx.dev/Document")
+                    and any($types[]; startswith("https://slsa.dev/provenance/"))
+                ' > /dev/null; then
+                  echo "::error::$repository@$digest must contain SBOM and provenance attestations"
+                  exit 1
+                fi
+              done <<< "$platform_digests"
+
+              args=()
+              for tag in "${image_tags[@]}"; do
+                args+=(--tag "$tag")
+              done
+              printf '%s\n' "${args[@]}" "${sources[@]}" > "$plans/$group-$target.args"
+            done <<< "$targets"
+          done
+
+          # Apply release tags after validating all image indexes.
+          for plan_file in "$plans"/*.args; do
+            mapfile -t args < "$plan_file"
+            docker buildx imagetools create "${args[@]}"
+          done
