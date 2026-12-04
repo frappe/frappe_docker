@@ -81,10 +81,18 @@ The existing architecture matrix uses matching native runners and selects the
 same platform for Bake, Trivy, and the CI Compose services. This keeps builds,
 scans, tests, and size reports aligned with each job's intended architecture.
 
-`core-publish-images.yml` is the reusable workflow that:
+On `main`, `core-publish-images.yml` rebuilds the resolved application versions
+in parallel on native amd64 and arm64 runners. Each build has a 90-minute limit
+and pushes its images by digest. The workflow applies release tags after
+checking that both architectures contain the same Frappe and ERPNext revisions
+and that each image has an SBOM and provenance. It publishes `erpnext`, `base`,
+and `build` to Docker Hub and `base` and `build` to GHCR.
 
-- rebuilds the resolved application versions and publishes images to Docker Hub
-- publishes `base` and `build` to GHCR
+For `develop`, both builds must match the app revisions recorded at the start
+of the release. The publish job can tag that snapshot even if upstream advances
+before tagging. If either build checks out a different revision, start a fresh
+run. The floating tags record the original workflow run so an older retry
+cannot replace a newer publication.
 
 The `base` and `build` images use the same Frappe Framework release tag on both
 registries. The `erpnext` image uses the ERPNext release tag.
