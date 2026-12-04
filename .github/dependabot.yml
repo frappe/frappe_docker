@@ -1,5 +1,5 @@
 version: 2
-# Check every day, including weekends, without waiting for releases to age.
+# Check the default branch daily, including weekends, without waiting for releases to age.
 # Dependabot requires at least 24 hours between scheduled runs.
 updates:
   - package-ecosystem: github-actions
@@ -135,3 +135,19 @@ updates:
         update-types:
           - minor
           - patch
+
+  - package-ecosystem: pre-commit
+    directory: /
+    target-branch: version-15
+    schedule:
+      interval: weekly
+    groups:
+      v15-pre-commit-hooks:
+        patterns:
+          - "*"
+
+  - package-ecosystem: pip
+    directory: /
+    target-branch: version-15
+    schedule:
+      interval: weekly

@@ -50,7 +50,7 @@ contents and pull-request write access.
 | **Core / Backport v15**                 | A push to `main` checks newly merged PRs for the `backport-v15` label and opens a PR against `version-15`. Maintainers can run it manually on `main` with a merged, labeled PR number.                       |
 | **Lint**                                | Runs on pushes to and PRs targeting `main` or `version-15`, using the corresponding branch's lint workflow.                                                                                                  |
 | **Docs / Publish Site**                 | PRs targeting `main` that change the docs or site workflow run a site build, as do merge-queue checks. Matching pushes to `main` build and deploy the public site. Run manual site deployments from `main`.  |
-| **Dependabot**                          | Reads its configuration from `main`. The v15 entries open weekly version updates for GitHub Actions and Compose proxy images against `version-15`.                                                           |
+| **Dependabot**                          | Reads its configuration from `main`. Weekly `version-15` checks cover GitHub Actions, Compose proxy images, pre-commit hooks, and Python test dependencies.                                                  |
 | **Mark stale issues and pull requests** | Runs daily from `main` at 00:00 UTC.                                                                                                                                                                         |
 
 ## Workflow roles
