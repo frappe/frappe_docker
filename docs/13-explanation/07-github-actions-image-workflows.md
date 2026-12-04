@@ -90,8 +90,9 @@ and `build` to Docker Hub and `base` and `build` to GHCR.
 
 If publishing stops because `develop` moved after the run started, start a fresh
 workflow run to capture the current Frappe and ERPNext revisions. The publish
-job checks the branch tips again before updating the floating tags, including
-on retries.
+job checks the branch tips again before updating the floating tags. It records
+the original workflow run on those tags so an older retry cannot replace a
+newer publication even when the app revisions match.
 
 The `base` and `build` images use the same Frappe Framework release tag on both
 registries. The `erpnext` image uses the ERPNext release tag.

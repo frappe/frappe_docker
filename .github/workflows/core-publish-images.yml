@@ -40,6 +40,7 @@ on:
         required: true
 
 permissions:
+  actions: read
   contents: read
   packages: write
 
@@ -160,7 +161,11 @@ jobs:
           ERPNEXT_COMMIT: ${{ needs.prepare.outputs.erpnext_commit }}
         run: |
           exports="$RUNNER_TEMP/release-exports"
-          digests=$(jq -ce 'map_values(.["containerimage.digest"] | strings | select(test("^sha256:[0-9a-f]{64}$")))' <<< "$BAKE_METADATA")
+          digests=$(jq -ce --slurpfile tags "$exports/tags.json" '
+            . as $metadata
+            | $tags[0] | with_entries(.value = $metadata[.key]["containerimage.digest"])
+            | select(all(.[]; type == "string" and test("^sha256:[0-9a-f]{64}$")))
+          ' <<< "$BAKE_METADATA")
           erpnext_digest=$(jq -er '.erpnext' <<< "$digests")
           revisions=$(regctl image get-file --platform "linux/$IMAGE_ARCH" \
             "ocidir://$exports/erpnext@$erpnext_digest" /home/frappe/frappe-bench/app-revisions.json \
@@ -201,6 +206,7 @@ jobs:
     concurrency:
       group: ${{ (needs.prepare.outputs.frappe_commit || needs.prepare.outputs.erpnext_commit) && 'core-publish-develop' || needs.prepare.outputs.artifact_prefix }}
       cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -240,6 +246,7 @@ jobs:
         env:
           FRAPPE_COMMIT: ${{ needs.prepare.outputs.frappe_commit }}
           ERPNEXT_COMMIT: ${{ needs.prepare.outputs.erpnext_commit }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           plans=$(mktemp -d "$RUNNER_TEMP/publish-plans.XXXXXX")
           metadata="$RUNNER_TEMP/publish-digests"
@@ -247,6 +254,15 @@ jobs:
             "$metadata/amd64.json" "$metadata/arm64.json" > /dev/null; then
             echo "::error::Release builds contain different Frappe or ERPNext revisions."
             exit 1
+          fi
+
+          order_key=io.frappe.image-publish-order
+          order=""
+          floating_tags=()
+          if [[ -n "$FRAPPE_COMMIT" || -n "$ERPNEXT_COMMIT" ]]; then
+            created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" | jq -er '.created_at | fromdateiso8601')
+            # Use the original run creation time even when GitHub retries the job.
+            order=$(printf '%020d-%020d' "$created" "$GITHUB_RUN_ID")
           fi
 
           for group in default base-images; do
@@ -299,7 +315,13 @@ jobs:
               args=()
               for tag in "${image_tags[@]}"; do
                 args+=(--tag "$tag")
+                if [[ "$tag" == *:develop || "$tag" == *:latest ]]; then
+                  floating_tags+=("$tag")
+                fi
               done
+              if [[ -n "$order" ]]; then
+                args+=(--annotation "index:$order_key=$order")
+              fi
               printf '%s\n' "${args[@]}" "${sources[@]}" > "$plans/$group-$target.args"
             done <<< "$targets"
           done
@@ -315,6 +337,20 @@ jobs:
               exit 1
             fi
           }
+
+          for tag in "${floating_tags[@]}"; do
+            if manifest=$(regctl manifest get --format raw-body "$tag" 2> "$plans/registry-error"); then
+              if ! jq -e --arg key "$order_key" --arg order "$order" '
+                (.annotations[$key] // "") <= $order
+              ' <<< "$manifest" > /dev/null; then
+                echo "::error::$tag was published by a newer release run."
+                exit 1
+              fi
+            elif ! grep -Eq '^failed to get manifest [^ ]+: (not found$|request failed: not found \[http 404\]:)' "$plans/registry-error"; then
+              cat "$plans/registry-error" >&2
+              exit 1
+            fi
+          done
 
           # Check the branches after validating the indexes so retries cannot publish superseded images.
           check_develop_revision frappe "$FRAPPE_COMMIT"
