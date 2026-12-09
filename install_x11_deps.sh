@@ -108,7 +108,18 @@ if [[ "$OSTYPE" == "linux-gnu" ]]; then
 
   # Get the IP address of the host dynamically
   host_ip=$(hostname -I | awk '{print $1}')
-  xhost + "$host_ip" && xhost + local:
+  if [ -z "$host_ip" ]; then
+    echo "Error: could not determine host IP for X11 forwarding." >&2
+    exit 1
+  fi
+  if ! xhost +"$host_ip"; then
+    echo "Error: failed to grant X11 access to $host_ip." >&2
+    exit 1
+  fi
+  if ! xhost +local:; then
+    echo "Error: failed to grant X11 access to local connections." >&2
+    exit 1
+  fi
   # Set the DISPLAY variable to the host IP
   export DISPLAY="$host_ip:0.0"
   echo "DISPLAY variable set to $DISPLAY"
