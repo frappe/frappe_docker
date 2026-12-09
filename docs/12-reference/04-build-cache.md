@@ -34,7 +34,7 @@ A [GitHub Actions cache scope](https://docs.docker.com/build/cache/backends/gha/
 The repository's [app image workflow](https://github.com/frappe/frappe_docker/blob/main/.github/workflows/app-build-image.yml) imports and exports GitHub Actions cache for both its smoke-test build and its optional image push.
 
 - Cache scope: `app-image-<app_name>-<frappe_ref>`.
-- `CACHE_BUST`: not passed to either build.
-- `app_ref`: used to generate the `apps.json` secret; it is not part of the cache scope.
+- The workflow generates a random `CACHE_BUST` once per invocation and passes it to both builds.
+- The workflow uses `app_ref` to generate `apps.json` outside the build context and supplies it to both builds as a file secret.
 
-Changing only `app_ref` or the generated `apps.json` can therefore reuse older application sources when a matching cache is available. A new output image tag does not force `bench init` to run again.
+The fresh key invalidates the `bench init` step on each invocation, including reruns and multiple calls from the same workflow run. Earlier layers remain eligible for reuse. The smoke-test and publish builds can share compatible cached work within the invocation.
