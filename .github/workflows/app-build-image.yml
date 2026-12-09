@@ -39,6 +39,10 @@ on:
         required: false
         type: string
         default: docker.io
+      cache_bust:
+        required: false
+        type: string
+        description: "Single-line, non-secret cache key for bench init. Generates a random key when empty."
       frappe_repo:
         required: false
         type: string
@@ -79,7 +83,7 @@ jobs:
     timeout-minutes: 30
     env:
       BUILDER_DIR: builder
-      APPS_JSON_PATH: builder/.github/tmp/apps.json
+      APPS_JSON_PATH: .github/tmp/apps.json
       CACHE_SCOPE: app-image-${{ inputs.app_name }}-${{ inputs.frappe_ref }}
       TEST_IMAGE: local/${{ inputs.app_name }}:${{ github.run_id }}-${{ github.run_attempt }}
       FINAL_IMAGE: ${{ inputs.image_name }}:${{ inputs.image_tag }}
@@ -105,6 +109,7 @@ jobs:
         env:
           APP_REPO: ${{ inputs.app_repo }}
           APP_REF: ${{ inputs.app_ref }}
+          CACHE_BUST_INPUT: ${{ inputs.cache_bust }}
           APPS_JSON_PATH: ${{ env.APPS_JSON_PATH }}
         run: |
           mkdir -p "$(dirname "$APPS_JSON_PATH")"
@@ -112,6 +117,7 @@ jobs:
           import json
           import os
           from pathlib import Path
+          from secrets import token_hex
 
           repo = os.environ["APP_REPO"].strip()
           ref = os.environ["APP_REF"].strip()
@@ -123,10 +129,18 @@ jobs:
               if ref.startswith(prefix):
                   ref = ref.removeprefix(prefix)
 
+          cache_bust = os.environ["CACHE_BUST_INPUT"] or token_hex(16)
+          if "\r" in cache_bust or "\n" in cache_bust:
+              raise SystemExit("cache_bust must be a single-line string")
+
           Path(os.environ["APPS_JSON_PATH"]).write_text(
               json.dumps([{"url": repo, "branch": ref}], indent=2) + "\n",
               encoding="utf-8",
           )
+
+          # BuildKit does not invalidate the bench init cache when a secret changes.
+          with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as github_env:
+              github_env.write(f"CACHE_BUST={cache_bust}\n")
           PY
 
       - name: Build smoke-test image
@@ -138,12 +152,13 @@ jobs:
             FRAPPE_IMAGE_PREFIX=${{ inputs.frappe_image_prefix }}
             FRAPPE_PATH=${{ inputs.frappe_repo }}
             FRAPPE_BRANCH=${{ inputs.frappe_ref }}
+            CACHE_BUST
           cache-from: type=gha,scope=${{ env.CACHE_SCOPE }}
           cache-to: type=gha,mode=max,scope=${{ env.CACHE_SCOPE }}
           load: true
           platforms: linux/amd64
-          secrets: |
-            id=apps_json,src=${{ env.APPS_JSON_PATH }}
+          secret-files: |
+            apps_json=${{ env.APPS_JSON_PATH }}
           tags: ${{ env.TEST_IMAGE }}
 
       - name: Smoke test image contents
@@ -180,10 +195,11 @@ jobs:
             FRAPPE_IMAGE_PREFIX=${{ inputs.frappe_image_prefix }}
             FRAPPE_PATH=${{ inputs.frappe_repo }}
             FRAPPE_BRANCH=${{ inputs.frappe_ref }}
+            CACHE_BUST
           cache-from: type=gha,scope=${{ env.CACHE_SCOPE }}
           cache-to: type=gha,mode=max,scope=${{ env.CACHE_SCOPE }}
           platforms: ${{ inputs.platforms }}
           push: true
-          secrets: |
-            id=apps_json,src=${{ env.APPS_JSON_PATH }}
+          secret-files: |
+            apps_json=${{ env.APPS_JSON_PATH }}
           tags: ${{ env.FINAL_IMAGE }}
