@@ -147,12 +147,13 @@ If your site is named `example.com` and you access it via that domain, no need t
 
 ## Image Configuration
 
-| Variable         | Purpose                        | Default               | Notes                                                   |
-| ---------------- | ------------------------------ | --------------------- | ------------------------------------------------------- |
-| `CUSTOM_IMAGE`   | Custom Docker image repository | Frappe official image | Leave empty to use default                              |
-| `CUSTOM_TAG`     | Custom Docker image tag        | Latest stable         | Corresponds to `FRAPPE_VERSION`                         |
-| `PULL_POLICY`    | Image pull behavior            | `always`              | Options: `always`, `never`, `missing`, `if_not_present` |
-| `RESTART_POLICY` | Container restart behavior     | `unless-stopped`      | Options: `no`, `always`, `unless-stopped`, `on-failure` |
+| Variable                  | Purpose                                | Default               | Notes                                                                                                                            |
+| ------------------------- | -------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `CUSTOM_IMAGE`            | Custom Docker image repository         | Frappe official image | Leave empty to use default                                                                                                       |
+| `CUSTOM_TAG`              | Custom Docker image tag                | Latest stable         | Corresponds to `FRAPPE_VERSION`                                                                                                  |
+| `PULL_POLICY`             | Image pull behavior                    | `always`              | Options: `always`, `never`, `missing`, `if_not_present`                                                                          |
+| `RESTART_POLICY`          | Container restart behavior             | `unless-stopped`      | Options: `no`, `always`, `unless-stopped`, `on-failure`                                                                          |
+| `DOCKER_DEFAULT_PLATFORM` | CPU architecture pulled/run by Compose | `linux/amd64`         | e.g. `linux/arm64` on ARM; image must publish that architecture. `DOCKER_DEFAULT_PLATFORM` also influences plain `docker` pulls. |
 
 ---
 
