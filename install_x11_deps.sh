@@ -12,11 +12,22 @@ fi
 
 # Function to restart SSH service (Linux)
 restart_ssh_linux() {
-  if command -v service >/dev/null 2>&1; then
-    sudo service ssh restart
-  else
-    sudo systemctl restart ssh
+  local candidate
+  # Pick whichever unit the distro ships: ssh (Debian/Ubuntu) or sshd (Fedora/RHEL/Arch).
+  if command -v systemctl >/dev/null 2>&1; then
+    for candidate in ssh sshd; do
+      if systemctl cat "$candidate" >/dev/null 2>&1; then
+        sudo systemctl restart "$candidate"
+        return
+      fi
+    done
   fi
+  if command -v service >/dev/null 2>&1; then
+    sudo service ssh restart || sudo service sshd restart
+    return
+  fi
+  echo "Error: could not restart SSH service; restart ssh/sshd manually." >&2
+  return 1
 }
 
 # Function to restart SSH service (macOS)
