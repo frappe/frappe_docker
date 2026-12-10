@@ -120,6 +120,7 @@ def get_args_parser():
         "--db-type",
         action="store",
         type=str,
+        choices=["mariadb", "postgres"],
         help="Database type to use (e.g., mariadb or postgres)",
         default="mariadb",  # Set your default database type here
     )
@@ -265,6 +266,13 @@ def create_site_in_bench(args):
             f"--admin-password={args.admin_password}",
         ]
     apps = os.listdir(f"{os.getcwd()}/{args.bench_name}/apps")
+    if "frappe" not in apps:
+        cprint(
+            f"Bench at '{args.bench_name}' has no apps/frappe directory;",
+            "cannot determine apps to install. Check the bench init output above.",
+            level=1,
+        )
+        sys.exit(1)
     apps.remove("frappe")
     for app in apps:
         new_site_cmd.append(f"--install-app={app}")
