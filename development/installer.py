@@ -265,14 +265,15 @@ def create_site_in_bench(args):
             f"--db-root-password=123",  # Replace with your PostgreSQL password
             f"--admin-password={args.admin_password}",
         ]
-    apps = os.listdir(f"{os.getcwd()}/{args.bench_name}/apps")
-    if "frappe" not in apps:
+    apps_dir = os.path.join(os.getcwd(), args.bench_name, "apps")
+    if not os.path.isdir(os.path.join(apps_dir, "frappe")):
         cprint(
             f"Bench at '{args.bench_name}' has no apps/frappe directory;",
             "cannot determine apps to install. Check the bench init output above.",
             level=1,
         )
         sys.exit(1)
+    apps = os.listdir(apps_dir)
     apps.remove("frappe")
     for app in apps:
         new_site_cmd.append(f"--install-app={app}")
