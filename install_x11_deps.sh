@@ -17,16 +17,29 @@ restart_ssh_linux() {
   if command -v systemctl >/dev/null 2>&1; then
     for candidate in ssh sshd; do
       if systemctl cat "$candidate" >/dev/null 2>&1; then
-        sudo systemctl restart "$candidate"
-        return
+        if sudo systemctl restart "$candidate"; then
+          return
+        fi
+        echo "Error: X11Forwarding was enabled but restarting SSH failed." >&2
+        echo "Retry: sudo systemctl restart $candidate" >&2
+        echo "Re-running this script will skip the restart because X11Forwarding is already 'yes'." >&2
+        return 1
       fi
     done
   fi
   if command -v service >/dev/null 2>&1; then
-    sudo service ssh restart || sudo service sshd restart
-    return
+    if sudo service ssh restart; then
+      return
+    fi
+    if sudo service sshd restart; then
+      return
+    fi
+    echo "Error: X11Forwarding was enabled but restarting SSH failed." >&2
+    echo "Retry: sudo service ssh restart   # or sudo service sshd restart" >&2
+    echo "Re-running this script will skip the restart because X11Forwarding is already 'yes'." >&2
+    return 1
   fi
-  echo "Error: could not restart SSH service; restart ssh/sshd manually." >&2
+  echo "Error: could not find systemctl or service; restart ssh/sshd manually." >&2
   return 1
 }
 
