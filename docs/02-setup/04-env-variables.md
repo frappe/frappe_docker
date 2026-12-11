@@ -202,3 +202,13 @@ Use these variables when running behind a reverse proxy or load balancer:
 | Variable        | Purpose                         | Default                    | Allowed Values   |
 | --------------- | ------------------------------- | -------------------------- | ---------------- |
 | `MIGRATE_SITES` | Switch auto migration on or off | `true` - auto migration on | `true` , `false` |
+
+---
+
+## Backup Service
+
+Only with `compose.backup-cron.yaml`.
+
+| Variable            | Purpose                                                  | Default     | Notes                                                                                                                                                                                                                                                                                         |
+| ------------------- | -------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BACKUP_CRONSTRING` | Schedule for `bench --site all backup`, in ofelia format | `@every 6h` | `@every 6h`, `@daily`, `@hourly`, or a cron expression. On Ofelia `v0.3.x` (current `latest`), raw cron expressions need 6 fields, seconds first, e.g. `0 0 3 * * *`. On Ofelia `v0.4+`, 5-field expressions like `0 3 * * *` are also accepted. Backups stay in `sites`; copy them off-host. |
