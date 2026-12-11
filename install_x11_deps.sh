@@ -120,13 +120,17 @@ if [[ "$OSTYPE" == "linux-gnu" ]]; then
     echo "Error: failed to grant X11 access to local connections." >&2
     exit 1
   fi
-  # Set the DISPLAY variable to the host IP
+  # Set the DISPLAY variable to the host IP (for processes started by this script)
   export DISPLAY="$host_ip:0.0"
-  echo "DISPLAY variable set to $DISPLAY"
+  echo "DISPLAY inside this script is $DISPLAY"
+  echo "In your own shell, run: export DISPLAY=$DISPLAY"
 
 elif [[ "$OSTYPE" == "darwin"* ]]; then
   # macOS
-  if command -v xquartz >/dev/null 2>&1; then
+  if command -v Xquartz >/dev/null 2>&1 ||
+    command -v xquartz >/dev/null 2>&1 ||
+    [ -d /Applications/Utilities/XQuartz.app ] ||
+    [ -x /opt/X11/bin/Xquartz ]; then
     echo "XQuartz is already installed."
   else
     echo "Error: XQuartz is required for X11 forwarding on macOS. Please install XQuartz manually."
@@ -136,9 +140,9 @@ elif [[ "$OSTYPE" == "darwin"* ]]; then
   # Call the function to update X11Forwarding
   update_x11_forwarding
 
-  # Export the DISPLAY variable for macOS
-  export DISPLAY=:0
-  echo "DISPLAY variable set to $DISPLAY"
+  # XQuartz sets DISPLAY for the Mac login session; don't overwrite it with :0.
+  echo "XQuartz provides DISPLAY for your Mac login session."
+  echo "Do not set DISPLAY=:0 inside containers; XQuartz sets the correct host display."
 else
   echo "Error: Unsupported operating system."
   exit 1
