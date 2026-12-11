@@ -2,8 +2,6 @@ services:
   custom-domain:
     image: caddy:2
     restart: unless-stopped
-    depends_on:
-      - frontend
     command:
       - caddy
       - reverse-proxy
