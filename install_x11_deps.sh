@@ -140,10 +140,9 @@ elif [[ "$OSTYPE" == "darwin"* ]]; then
   # Call the function to update X11Forwarding
   update_x11_forwarding
 
-  # Export the DISPLAY variable for macOS (for processes started by this script)
-  export DISPLAY=:0
-  echo "DISPLAY inside this script is $DISPLAY"
-  echo "In your own shell, run: export DISPLAY=$DISPLAY"
+  # XQuartz sets DISPLAY for the Mac login session; don't overwrite it with :0.
+  echo "XQuartz provides DISPLAY for your Mac login session."
+  echo "Do not set DISPLAY=:0 inside containers; XQuartz sets the correct host display."
 else
   echo "Error: Unsupported operating system."
   exit 1
