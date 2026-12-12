@@ -143,6 +143,13 @@ FRAPPE_SITE_NAME_HEADER=mysite
 
 If your site is named `example.com` and you access it via that domain, no need to set this (defaults to hostname).
 
+For multiple aliases on one frontend, use `overrides/compose.site-aliases.yaml`
+and set `SITE_ALIASES_FILE` to the absolute path of the
+[alias map](07-single-server-example.md#create-custom-domain-to-existing-site).
+Preserve the public hostname through every proxy. See
+[Upgrade Socket.IO deployments](../11-how-to/14-upgrade-realtime.md)
+for framework requirements and the migration from `BASE_SITE`.
+
 ---
 
 ## Image Configuration

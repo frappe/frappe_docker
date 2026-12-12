@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from tests import realtime
 from tests.conftest import S3ServiceResult
 from tests.utils import (
     Compose,
@@ -74,6 +75,61 @@ def test_assets_endpoint(frappe_site: str):
         callback=assets_cb,
         site_name=frappe_site,
     )
+
+
+@pytest.fixture(scope="class")
+def realtime_frontend(compose: Compose, frappe_site: str, tmp_path_factory):
+    root = tmp_path_factory.mktemp("realtime")
+    alias = "alias.example.test"
+    mapping = root / "aliases.conf"
+    mapping.write_text(f"{alias} {frappe_site};\n")
+    override = root / "frontend.json"
+    frontend = {
+        "ports": [{"target": 8080, "host_ip": "127.0.0.1"}],
+        "environment": {"TRUST_UPSTREAM_FORWARDED_PROTO": "on"},
+    }
+    override.write_text(json.dumps({"services": {"frontend": frontend}}))
+    files = ("-f", "overrides/compose.site-aliases.yaml", "-f", str(override))
+    with pytest.MonkeyPatch.context() as environment:
+        environment.setenv("SITE_ALIASES_FILE", str(mapping))
+        try:
+            compose(*files, "up", "-d", "--no-deps", "frontend")
+            address = compose.output(*files, "port", "frontend", "8080").strip()
+            wait_for_url(f"http://{address}/api/method/ping", alias).close()
+            yield address, alias
+        finally:
+            compose("up", "-d", "--no-deps", "frontend")
+
+
+class TestRealtime:
+    def test_authentication(
+        self, realtime_frontend, compose: Compose, frappe_site: str
+    ):
+        address, alias = realtime_frontend
+        # Setting webserver_port on the entire bench puts :8000 in v15 links.
+        assert_oauth_return_url(
+            f"http://{address}", alias, "https", {"X-Forwarded-Proto": "https"}
+        )
+        for host in (frappe_site, f"{alias}:8443"):
+            cookie = realtime.login(address, host)
+            realtime.check_polling(address, host, frappe_site, cookie)
+            realtime.check_websocket(compose, address, host, frappe_site, cookie)
+
+    @pytest.mark.parametrize(
+        "origin",
+        [
+            "null",
+            "https://sibling.example.test",
+            "http://{host}",
+            "https://{host}:8443",
+        ],
+    )
+    def test_rejects_foreign_origin(self, realtime_frontend, origin):
+        address, host = realtime_frontend
+        headers = {"Origin": origin.format(host=host), "X-Forwarded-Proto": "https"}
+        realtime.request(address, host, realtime.POLLING, headers=headers, status=403)
+        headers.update({"Connection": "Upgrade", "Upgrade": "websocket"})
+        realtime.request(address, host, realtime.WEBSOCKET, headers=headers, status=403)
 
 
 def test_files_reachable(frappe_site: str, tmp_path: Path, compose: Compose):

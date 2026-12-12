@@ -1,0 +1,9 @@
+services:
+  frontend:
+    volumes:
+      - type: bind
+        source: ${SITE_ALIASES_FILE:?Set SITE_ALIASES_FILE to the nginx alias map file}
+        target: /etc/nginx/conf.d/site-aliases/bench.conf
+        read_only: true
+        bind:
+          create_host_path: false
