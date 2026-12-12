@@ -1,6 +1,7 @@
 services:
   custom-domain:
     image: caddy:2
+    restart: unless-stopped
     command:
       - caddy
       - reverse-proxy
