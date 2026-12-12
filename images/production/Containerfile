@@ -143,6 +143,9 @@ RUN bench init \
   /home/frappe/frappe-bench && \
   cd /home/frappe/frappe-bench && \
   bench get-app --branch=${ERPNEXT_BRANCH} --resolve-deps erpnext ${ERPNEXT_REPO} && \
+  frappe_commit=$(git -C apps/frappe rev-parse --verify HEAD) && \
+  erpnext_commit=$(git -C apps/erpnext rev-parse --verify HEAD) && \
+  printf '{"frappe":"%s","erpnext":"%s"}\n' "$frappe_commit" "$erpnext_commit" > app-revisions.json && \
   echo "{}" > sites/common_site_config.json && \
   find apps -mindepth 1 -path "*/.git" | xargs rm -fr && \
   chmod -R g=u /home/frappe/frappe-bench

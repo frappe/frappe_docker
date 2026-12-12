@@ -62,6 +62,12 @@ if [[ -z "$NGINX_WORKER_SHUTDOWN_TIMEOUT" ]]; then
   export NGINX_WORKER_SHUTDOWN_TIMEOUT=8s
 fi
 
+NGINX_TIME_PATTERN='^[0-9]+(ms|[smhdwMy])?([0-9]+(ms|[smhdwMy])?)*$'
+if [[ ! "$NGINX_WORKER_SHUTDOWN_TIMEOUT" =~ $NGINX_TIME_PATTERN ]]; then
+  echo "NGINX_WORKER_SHUTDOWN_TIMEOUT must be a single nginx time value (e.g. 8s or 1m30s)" >&2
+  exit 1
+fi
+
 # shellcheck disable=SC2016
 envsubst '${BACKEND}
   ${SOCKETIO}

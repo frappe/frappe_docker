@@ -23,10 +23,15 @@ Required inputs have no default. All inputs are strings except `push`, which is 
 | `image_tag`           | Yes      | —                                  | Destination image tag, for example `develop` or `v16.0.0`.                                                                    |
 | `push`                | Yes      | —                                  | Whether to publish the final image after the smoke test.                                                                      |
 | `registry`            | No       | `docker.io`                        | Registry host used for publishing authentication. Does not change `image_name`.                                               |
+| `cache_bust`          | No       | Random per invocation              | Single-line, non-secret cache key for `bench init`. An empty value uses the default.                                          |
 | `frappe_repo`         | No       | `https://github.com/frappe/frappe` | Frappe Git repository used during bench initialization.                                                                       |
 | `builder_repository`  | No       | `frappe/frappe_docker`             | GitHub repository containing the Containerfile and helper scripts.                                                            |
-| `builder_ref`         | No       | `main`                             | Git ref checked out from `builder_repository`.                                                                                |
+| `builder_ref`         | No       | See below                          | Git ref checked out from `builder_repository`.                                                                                |
 | `platforms`           | No       | `linux/amd64`                      | Comma-separated target platforms for the published image.                                                                     |
+
+When `builder_ref` is omitted, the official builder uses `version-15` for the
+image tags `v15`, `version-15`, and exact v15 releases such as `v15.95.0`.
+Other builds default to `main`. Set `builder_ref` to pin a recipe checkout.
 
 `frappe_image_prefix` selects the source images; `image_name` and `image_tag` select the final image destination. `registry` must match that destination's registry for authentication.
 
@@ -44,5 +49,7 @@ With `push: false`, the workflow skips registry login and publishing.
 ## Build and smoke-test behavior
 
 The workflow generates an `apps.json` file containing `app_repo` and `app_ref`, then builds `images/layered/Containerfile` from the selected builder repository. The smoke-test image is always built for `linux/amd64`. Its contents check requires both `apps/frappe` and `apps/<app_name>` to exist in the bench.
+
+See the [build cache reference](04-build-cache.md#reusable-app-image-workflow) for how `cache_bust` controls application refreshes.
 
 When `push` is `true`, the workflow publishes `image_name:image_tag` for the requested `platforms` after the smoke test succeeds. The `platforms` input does not change the smoke-test architecture.

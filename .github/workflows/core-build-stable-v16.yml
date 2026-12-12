@@ -1,0 +1,160 @@
+name: Core / Build Stable v16
+
+on:
+  workflow_call:
+    inputs:
+      accept_image_growth:
+        type: boolean
+        default: false
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
+      HELM_DEPLOY_KEY:
+        required: false
+
+permissions:
+  actions: read
+  contents: read
+  packages: write
+  security-events: write
+
+jobs:
+  v16_test:
+    uses: ./.github/workflows/core-build-test-images.yml
+    with:
+      repo: erpnext
+      version: "16"
+      python_version: "3.14"
+      node_version: "24"
+      accept_image_growth: ${{ inputs.accept_image_growth == true }}
+
+  v16_publish:
+    if: ${{ github.repository == 'frappe/frappe_docker' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    needs: v16_test
+    uses: ./.github/workflows/core-publish-images.yml
+    with:
+      repo: erpnext
+      frappe_version: ${{ needs.v16_test.outputs.frappe_version }}
+      erpnext_version: ${{ needs.v16_test.outputs.erpnext_version }}
+      python_version: "3.14"
+      node_version: "24"
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  update_versions:
+    name: Update example.env and pwd.yml
+    runs-on: ubuntu-latest
+    needs: [v16_test, v16_publish]
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Update
+        env:
+          FRAPPE_VERSION: ${{ needs.v16_test.outputs.frappe_version }}
+          ERPNEXT_VERSION: ${{ needs.v16_test.outputs.erpnext_version }}
+        run: |
+          python3 ./.github/scripts/update_example_env.py
+          python3 ./.github/scripts/update_pwd.py
+
+      - name: Push
+        run: |
+          git config --global user.name github-actions
+          git config --global user.email github-actions@github.com
+          git add example.env pwd.yml
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "versions did not change, exiting."
+            exit 0
+          else
+            echo "version changed, pushing changes..."
+            git commit -m "chore: Update example.env"
+            git pull --rebase
+            git push origin main
+          fi
+
+  test_helm_release:
+    name: Test Helm release dependencies
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Checkout Helm release wizard
+        uses: actions/checkout@v7
+        with:
+          repository: frappe/helm
+          path: helm
+          persist-credentials: false
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.14"
+          enable-cache: false
+
+      - name: Check release wizard
+        run: |
+          uv run --no-project \
+            --with-requirements .github/helm-release/requirements.txt \
+            python helm/release_wizard/wizard --help
+
+  release_helm:
+    name: Release Helm
+    runs-on: ubuntu-latest
+    needs: [v16_test, v16_publish, test_helm_release]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.14"
+          enable-cache: false
+
+      - name: Setup deploy key
+        uses: webfactory/ssh-agent@v0.10.0
+        with:
+          ssh-private-key: ${{ secrets.HELM_DEPLOY_KEY }}
+
+      - name: Setup Git Credentials
+        run: |
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+
+      - name: Release
+        env:
+          FRAPPE_VERSION: ${{ needs.v16_test.outputs.frappe_version }}
+          ERPNEXT_VERSION: ${{ needs.v16_test.outputs.erpnext_version }}
+        run: |
+          git clone git@github.com:frappe/helm.git && cd helm
+          uv run --no-project \
+            --with-requirements "$GITHUB_WORKSPACE/.github/helm-release/requirements.txt" \
+            python - <<'PY'
+          import os
+          import runpy
+          import sys
+
+          path = "release_wizard/wizard"
+          release = runpy.run_path(path)["main"]
+          # Use the image versions verified by this run even if upstream has advanced.
+          versions = {app: os.environ[f"{app.upper()}_VERSION"] for app in ("frappe", "erpnext")}
+          release.__globals__["git_version"] = lambda service, _: versions[service]
+          sys.argv = [path, "16", "patch", "--remote", "origin", "--ci"]
+          release()
+          PY

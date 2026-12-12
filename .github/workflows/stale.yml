@@ -17,3 +17,4 @@ jobs:
           stale-issue-label: no-issue-activity
           stale-pr-label: no-pr-activity
           exempt-issue-labels: keep-open
+          exempt-pr-labels: keep-open

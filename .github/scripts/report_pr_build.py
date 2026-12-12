@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 from image_sizes import ARCHITECTURES, artifact_name, download_report, mib, trusted_run
 
 STABLE_WORKFLOW = ".github/workflows/core-build-stable.yml"
-RELEASE_LINES = (("15", "v15_test"), ("16", "v16_test"))
+RELEASE_LINES = {"version-15": ("15", "v15_test"), "main": ("16", "v16_test")}
 IMAGES = ("base", "build", "erpnext")
 
 
@@ -45,24 +45,33 @@ def matching_pull_request(repository, run):
     query = urlencode(
         {
             "head": f"{head_repo['owner']['login']}:{head_ref}",
-            "base": "main",
             "state": "open",
         }
     )
     # GitHub can omit the PR association in workflow_run, including for fork PRs.
     pulls = api(f"repos/{repository}/pulls?{query}")
+    associated = {
+        (pull["number"], pull["base"]["ref"]) for pull in run.get("pull_requests", [])
+    }
     matches = [
-        pull["number"]
+        (pull["number"], pull["base"]["ref"])
         for pull in pulls
         if (pull["head"].get("repo") or {}).get("id") == head_repo["id"]
         and pull["head"]["ref"] == head_ref
         and pull["head"]["sha"] == run["head_sha"]
+        and pull["base"]["ref"] in RELEASE_LINES
+        and (not associated or (pull["number"], pull["base"]["ref"]) in associated)
     ]
     return matches[0] if len(matches) == 1 else None
 
 
 def build_step(job):
     return next((step for step in job.get("steps", []) if step["name"] == "Build"), {})
+
+
+def image_job_name(job):
+    # Keep the test job and matrix job names, including for historical runs.
+    return " / ".join(job["name"].rsplit(" / ", 2)[-2:])
 
 
 def build_status(conclusion):
@@ -150,19 +159,25 @@ def image_report(repository, artifact, run_id, version, arch):
         return {}, None
 
 
-def report_rows(repository, run):
+def report_rows(repository, run, branch):
+    version, job_prefix = RELEASE_LINES[branch]
     endpoint = f"repos/{repository}/actions/runs/{run['id']}"
     jobs = {}
     for page in api(f"{endpoint}/jobs?filter=all&per_page=100", paginate=True):
         for job in page["jobs"]:
             # A failed-job rerun retains successful jobs from earlier attempts.
-            previous = jobs.get(job["name"], {})
+            name = image_job_name(job)
+            previous = jobs.get(name, {})
             if (
                 previous.get("run_attempt", 0)
                 < job["run_attempt"]
                 <= run["run_attempt"]
             ):
-                jobs[job["name"]] = job
+                jobs[name] = job
+    # When the PR association is unavailable, the job names also guard against
+    # reporting a run that tested a different release line.
+    if not any(name.startswith(f"{job_prefix} / ") for name in jobs):
+        return
     artifacts = {
         artifact["name"]: artifact
         for page in api(f"{endpoint}/artifacts?per_page=100", paginate=True)
@@ -172,7 +187,7 @@ def report_rows(repository, run):
     @cache
     def baseline_run(run_id):
         previous = api(f"repos/{repository}/actions/runs/{run_id}")
-        if trusted_run(previous, repository, STABLE_WORKFLOW, run["id"]):
+        if trusted_run(previous, repository, STABLE_WORKFLOW, run["id"], branch=branch):
             return previous
         return None
 
@@ -180,7 +195,7 @@ def report_rows(repository, run):
     def baseline_jobs(run_id, attempt):
         endpoint = f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100"
         return {
-            job["name"]: job
+            image_job_name(job): job
             for page in api(endpoint, paginate=True)
             for job in page["jobs"]
         }
@@ -203,33 +218,30 @@ def report_rows(repository, run):
         link = f"[Run {run_id}](https://github.com/{repository}/actions/runs/{run_id})"
         return link, duration, size_values(baseline.get("sizes"))
 
-    for version, job_prefix in RELEASE_LINES:
-        for arch in ARCHITECTURES:
-            job_name = f"{job_prefix} / Build ({arch})"
-            job = jobs.get(job_name, {})
-            step = build_step(job)
-            sizes, baseline = {}, None
-            if step.get("conclusion") == "success":
-                name = artifact_name(
-                    "erpnext", version, arch, attempt=job["run_attempt"]
-                )
-                sizes, baseline = image_report(
-                    repository, artifacts.get(name), run["id"], version, arch
-                )
-            baseline_link, previous_time, previous_sizes = baseline_measurements(
-                baseline, job_name
+    for arch in ARCHITECTURES:
+        job_name = f"{job_prefix} / Build ({arch})"
+        job = jobs.get(job_name, {})
+        step = build_step(job)
+        sizes, baseline = {}, None
+        if step.get("conclusion") == "success":
+            name = artifact_name("erpnext", version, arch, attempt=job["run_attempt"])
+            sizes, baseline = image_report(
+                repository, artifacts.get(name), run["id"], version, arch
             )
-            yield [
-                version,
-                arch,
-                build_status(job.get("conclusion")),
-                baseline_link,
-                duration_cell(build_duration(step), previous_time),
-                *(
-                    size_cell(sizes.get(image), previous_sizes.get(image))
-                    for image in IMAGES
-                ),
-            ]
+        baseline_link, previous_time, previous_sizes = baseline_measurements(
+            baseline, job_name
+        )
+        yield [
+            version,
+            arch,
+            build_status(job.get("conclusion")),
+            baseline_link,
+            duration_cell(build_duration(step), previous_time),
+            *(
+                size_cell(sizes.get(image), previous_sizes.get(image))
+                for image in IMAGES
+            ),
+        ]
 
 
 def report_comment(repository, run, rows):
@@ -280,9 +292,12 @@ def main():
     run = event["workflow_run"]
     if run["path"] != STABLE_WORKFLOW or run["event"] != "pull_request":
         return
-    rows = list(report_rows(repository, run))
-    number = matching_pull_request(repository, run)
-    if number is not None:
+    match = matching_pull_request(repository, run)
+    if match is None:
+        return
+    number, branch = match
+    rows = list(report_rows(repository, run, branch))
+    if rows:
         body = report_comment(repository, run, rows)
         update_comment(repository, number, run, body)
 

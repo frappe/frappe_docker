@@ -12,11 +12,35 @@ fi
 
 # Function to restart SSH service (Linux)
 restart_ssh_linux() {
-  if command -v service >/dev/null 2>&1; then
-    sudo service ssh restart
-  else
-    sudo systemctl restart ssh
+  local candidate
+  # Pick whichever unit the distro ships: ssh (Debian/Ubuntu) or sshd (Fedora/RHEL/Arch).
+  if command -v systemctl >/dev/null 2>&1; then
+    for candidate in ssh sshd; do
+      if systemctl cat "$candidate" >/dev/null 2>&1; then
+        if sudo systemctl restart "$candidate"; then
+          return
+        fi
+        echo "Error: X11Forwarding was enabled but restarting SSH failed." >&2
+        echo "Retry: sudo systemctl restart $candidate" >&2
+        echo "Re-running this script will skip the restart because X11Forwarding is already 'yes'." >&2
+        return 1
+      fi
+    done
   fi
+  if command -v service >/dev/null 2>&1; then
+    if sudo service ssh restart; then
+      return
+    fi
+    if sudo service sshd restart; then
+      return
+    fi
+    echo "Error: X11Forwarding was enabled but restarting SSH failed." >&2
+    echo "Retry: sudo service ssh restart   # or sudo service sshd restart" >&2
+    echo "Re-running this script will skip the restart because X11Forwarding is already 'yes'." >&2
+    return 1
+  fi
+  echo "Error: could not find systemctl or service; restart ssh/sshd manually." >&2
+  return 1
 }
 
 # Function to restart SSH service (macOS)
@@ -108,7 +132,18 @@ if [[ "$OSTYPE" == "linux-gnu" ]]; then
 
   # Get the IP address of the host dynamically
   host_ip=$(hostname -I | awk '{print $1}')
-  xhost + "$host_ip" && xhost + local:
+  if [ -z "$host_ip" ]; then
+    echo "Error: could not determine host IP for X11 forwarding." >&2
+    exit 1
+  fi
+  if ! xhost +"$host_ip"; then
+    echo "Error: failed to grant X11 access to $host_ip." >&2
+    exit 1
+  fi
+  if ! xhost +local:; then
+    echo "Error: failed to grant X11 access to local connections." >&2
+    exit 1
+  fi
   # Set the DISPLAY variable to the host IP
   export DISPLAY="$host_ip:0.0"
   echo "DISPLAY variable set to $DISPLAY"
