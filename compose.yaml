@@ -26,19 +26,7 @@ services:
     # add redis_socketio for backward compatibility
     command:
       - >
-        node -e '
-          const address = process.env.BACKEND;
-          const [, host = ""] = /^(.+):[1-9]\d{0,4}$$/.exec(address) || [];
-          const url = URL.parse("http://" + address);
-          const label = /^\w(?:[\w-]{0,61}\w)?$$/;
-          const name = host.replace(/\.$$/, "").split(".").every(part => label.test(part));
-          const ipv6 = /^\[[a-f\d:.]+\]$$/i.test(host);
-          // URL parsing checks the port range and IPv6. Bench coerces these literal names.
-          if (!url || !(ipv6 || (name && url.hostname === host.toLowerCase())) ||
-              ["true", "false", "None"].includes(host)) {
-            throw new Error("BACKEND requires a host and a port from 1 to 65535 without leading zeros");
-          }
-        ' || exit 1;
+        node /usr/local/lib/check-backend.js || exit 1;
         ls -1 apps > sites/apps.txt;
         bench set-config -g db_host $$DB_HOST;
         bench set-config -gp db_port $$DB_PORT;

@@ -18,8 +18,10 @@ custom images, including the base used for layered builds. For v15 use the
 `version-15` deployment instructions. A shared `webserver_port` can change
 public links on v15 and in v16 developer mode.
 
-The updated Compose configurator writes `webserver_host` and `webserver_port`
-to `sites/common_site_config.json`. The standard Socket.IO server reads both
+Use the updated image for the configurator too. It includes
+`/usr/local/lib/check-backend.js`, which validates `BACKEND` before the
+configurator writes `webserver_host` and `webserver_port` to
+`sites/common_site_config.json`. The standard Socket.IO server reads both
 at startup to check sessions with Gunicorn. Keep the image entrypoint and
 the usual Node command. The entrypoint checks Frappe's callback URL without
 making a request and stops startup if the settings are missing or ignored.
