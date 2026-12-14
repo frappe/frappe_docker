@@ -6,11 +6,13 @@ from typing import Any
 
 import pytest
 
+from tests import realtime
 from tests.conftest import S3ServiceResult
 from tests.utils import (
     Compose,
     assert_oauth_return_url,
     check_url_content,
+    wait_for_frontend,
     wait_for_url,
 )
 
@@ -74,6 +76,144 @@ def test_assets_endpoint(frappe_site: str):
         callback=assets_cb,
         site_name=frappe_site,
     )
+
+
+@pytest.mark.parametrize(
+    ("environment", "expected"),
+    [
+        ([], "http://backend:8000/check"),
+        (
+            ["KUBERNETES_SERVICE_HOST=127.0.0.1", "BACKEND=accounts-gunicorn:8765"],
+            "http://accounts-gunicorn:8765/check",
+        ),
+        (["KUBERNETES_SERVICE_HOST=127.0.0.1"], None),
+    ],
+    ids=["image-only", "helm", "helm-missing-service"],
+)
+def test_realtime_image_entrypoint(
+    compose: Compose, tmp_path: Path, environment, expected
+):
+    # Exercise the legacy command. Replace only the listener so we can inspect
+    # Frappe's real resolver without binding a port or sending credentials.
+    script = "/home/frappe/frappe-bench/apps/frappe/socketio.js"
+    probe = tmp_path / "socketio.js"
+    probe.write_text("""
+const { get_url } = require("./realtime/utils");
+const socket = { request: { headers: { origin: "https://portal.example.test" } } };
+console.log(get_url(socket, "/check"));
+""")
+    args = [
+        "run",
+        "--rm",
+        "--no-deps",
+        "-T",
+        "--user",
+        "1000680000:0",
+        "-v",
+        f"{probe}:{script}:ro",
+    ]
+    for setting in environment:
+        args.extend(("-e", setting))
+    args.extend(("websocket", "node", script))
+    if expected is None:
+        with pytest.raises(subprocess.CalledProcessError) as failed:
+            compose.output(*args)
+        assert "Set BACKEND" in failed.value.stderr
+    else:
+        assert compose.output(*args).splitlines()[-1] == expected
+
+
+@pytest.fixture(scope="class")
+def realtime_frontend(compose: Compose, frappe_site: str, tmp_path_factory):
+    root = tmp_path_factory.mktemp("realtime")
+    alias = "alias.example.test"
+    mapping = root / "aliases.conf"
+    mapping.write_text(f"{alias} {frappe_site};\n")
+    override = root / "frontend.json"
+    frontend = {
+        "ports": [{"target": 8080, "host_ip": "127.0.0.1"}],
+        "environment": {"TRUST_UPSTREAM_FORWARDED_PROTO": "on"},
+    }
+    override.write_text(json.dumps({"services": {"frontend": frontend}}))
+    files = ("-f", "overrides/compose.site-aliases.yaml", "-f", str(override))
+    with pytest.MonkeyPatch.context() as environment:
+        environment.setenv("SITE_ALIASES_FILE", str(mapping))
+        try:
+            compose(*files, "up", "-d", "--no-deps", "frontend")
+            address = compose.output(*files, "port", "frontend", "8080").strip()
+            wait_for_frontend(f"http://{address}", alias)
+            yield address, alias
+        finally:
+            compose("up", "-d", "--no-deps", "frontend")
+
+
+class TestRealtime:
+    def test_public_link(self, compose: Compose, frappe_site: str, python_path: str):
+        # OAuth redirects use request.url. Exercise links generated outside a request too.
+        compose.exec(
+            "backend",
+            python_path,
+            "-c",
+            """
+import os
+import sys
+import frappe
+from frappe.utils import get_url
+
+frappe.init(site=sys.argv[1], sites_path=os.path.abspath("sites"))
+frappe.local.conf.host_name = "https://portal.example.test"
+url = get_url("/app")
+assert url == "https://portal.example.test/app", url
+""",
+            frappe_site,
+        )
+
+    def test_authentication(
+        self, realtime_frontend, compose: Compose, frappe_site: str
+    ):
+        address, alias = realtime_frontend
+        assert_oauth_return_url(
+            f"http://{address}", alias, "https", {"X-Forwarded-Proto": "https"}
+        )
+        for host in (frappe_site, f"{alias}:8443"):
+            cookie = realtime.login(address, host)
+            realtime.check_polling(compose, address, host, frappe_site, cookie)
+            realtime.check_websocket(compose, address, host, frappe_site, cookie)
+
+    @pytest.mark.parametrize(
+        ("host", "origin", "scheme"),
+        [
+            ("ALIAS.example.test:80", "http://alias.example.test", "http"),
+            ("alias.example.test", "http://ALIAS.example.test:80", "http"),
+            ("alias.example.test:443", "https://alias.example.test", "https"),
+            ("alias.example.test", "https://ALIAS.example.test:443", "https"),
+            ("ALIAS.example.test:8443", "https://alias.example.test:8443", "https"),
+        ],
+    )
+    def test_equivalent_origin(self, realtime_frontend, host, origin, scheme):
+        address, _ = realtime_frontend
+        headers = {"Origin": origin, "X-Forwarded-Proto": scheme}
+        _, opening = realtime.request(address, host, realtime.POLLING, headers=headers)
+        assert opening.startswith("0")
+
+    @pytest.mark.parametrize(
+        "origin",
+        [
+            "null",
+            "https://sibling.example.test",
+            "http://{host}",
+            "https://{host}:8443",
+            "https://{host}:80",
+            "https://{host}.other.test",
+            "https://{host}/path",
+        ],
+    )
+    def test_rejects_foreign_origin(self, realtime_frontend, origin):
+        address, host = realtime_frontend
+        headers = {"Origin": origin.format(host=host), "X-Forwarded-Proto": "https"}
+        realtime.request(address, host, realtime.POLLING, headers=headers, status=403)
+        headers.update({"Connection": "Upgrade", "Upgrade": "websocket"})
+        realtime.request(address, host, realtime.WEBSOCKET, headers=headers, status=403)
 
 
 def test_files_reachable(frappe_site: str, tmp_path: Path, compose: Compose):
@@ -194,7 +334,7 @@ def proxy_frontend(compose: Compose, frappe_site: str, tmp_path: Path, request):
             "-f", str(override), "port", "frontend", "8080"
         ).strip()
         url = f"http://{address}"
-        wait_for_url(f"{url}/api/method/ping", frappe_site).close()
+        wait_for_frontend(url, frappe_site)
         yield url
     finally:
         compose("up", "-d", "--no-deps", "--force-recreate", "backend", "frontend")

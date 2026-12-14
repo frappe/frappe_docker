@@ -1,6 +1,5 @@
 {
   "environment": {
-    "BASE_SITE": "site-one.localhost",
     "BENCH_NETWORK": "bench-network",
     "DB_DATA_LOCATION": "/srv/frappe-bind-mounts/db-data",
     "DB_PASSWORD_SECRETS_FILE": "./test-db-password.txt",
@@ -8,6 +7,7 @@
     "HASHED_PASSWORD": "not-a-real-password-hash",
     "REDIS_QUEUE_DATA_LOCATION": "/srv/frappe-bind-mounts/redis-queue-data",
     "ROUTER": "site-one",
+    "SITE_ALIASES_FILE": "/srv/frappe-bind-mounts/site-aliases.conf",
     "SITES_DATA_LOCATION": "/srv/frappe-bind-mounts/sites",
     "TRAEFIK_DOMAIN": "traefik.example.com"
   },
@@ -149,6 +149,15 @@
         "overrides/compose.redis.yaml",
         "overrides/compose.multi-bench.yaml",
         "overrides/compose.multi-bench-ssl.yaml"
+      ]
+    },
+    {
+      "name": "site-aliases",
+      "files": [
+        "compose.yaml",
+        "overrides/compose.redis.yaml",
+        "overrides/compose.multi-bench.yaml",
+        "overrides/compose.site-aliases.yaml"
       ]
     },
     {

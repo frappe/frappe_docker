@@ -30,6 +30,10 @@ This recipe assumes trusted peers on the bench, shared MariaDB, and shared
 Traefik networks. A Gunicorn IP allowlist alone does not isolate benches; see
 [proxy trust boundaries](../13-explanation/04-tls-ssl-approaches.md#forwarded-protocol-and-trust-boundaries).
 
+Before upgrading existing benches, [update the websocket network and
+verify backend resolution](../11-how-to/14-upgrade-realtime.md#deploy-and-verify).
+Do this before rolling out the new frontend.
+
 ### Install Docker
 
 Easiest way to install docker is to use the [convenience script](https://docs.docker.com/engine/install/ubuntu/#install-using-the-convenience-script).
@@ -256,49 +260,51 @@ docker compose --project-name erpnext-two exec backend \
 
 #### Create custom domain to existing site
 
-In case you need to point custom domain to existing site follow these steps.
-Also useful if custom domain is required for LAN based access.
+Keep the public hostname in the request and let the bench select the site.
+For example, to serve `custom-one.example.com` from `one.example.com`, create
+a file named `~/gitops/erpnext-one-aliases.conf` with one entry per alias.
 
-This recipe adds a Caddy hop between Traefik and the frontend. Traefik reaches
-Caddy over HTTP. Preserving the original HTTPS indication across that hop
-requires Caddy to trust Traefik explicitly; the default Caddy configuration
-derives HTTP from its own incoming connection. Configuring Gunicorn's allowlist
-alone does not correct that existing limitation. Restrict Caddy's incoming
-callers before configuring that additional proxy trust.
-
-Create environment file
-
-```shell
-echo "ROUTER=custom-one-example" > ~/gitops/custom-one-example.env
-echo 'SITES_RULE=Host(`custom-one.example.com`)' >> ~/gitops/custom-one-example.env
-echo "BASE_SITE=one.example.com" >> ~/gitops/custom-one-example.env
-echo "BENCH_NETWORK=erpnext-one" >> ~/gitops/custom-one-example.env
+```nginx
+custom-one.example.com one.example.com;
 ```
 
-Note:
+Set `SITE_ALIASES_FILE` in `erpnext-one.env` to the **absolute path** of this
+file. Include `-f overrides/compose.site-aliases.yaml` before `config` in the
+[first bench](#create-first-bench) command above. Regenerate and redeploy
+that bench with the updated image and multi-bench override. Recreate
+`frontend` after editing the map. Only administrators should edit this
+file because nginx includes it as configuration.
 
-- Change the file name from `custom-one-example.env` to a logical one.
-- Change `ROUTER` variable from `custom-one.example.com` to the one being added.
-- Change `SITES_RULE` variable to the one being added. You can add multiple sites with `Host(...) || Host(...)`.
-- Change `BASE_SITE` variable from `one.example.com` to the one which is being pointed to.
-- Change `BENCH_NETWORK` variable from `erpnext-one` to the one which was created with the bench.
+To route the alias directly through the bench's Traefik router, add
+``|| Host(`custom-one.example.com`)`` to its `SITES_RULE` before regenerating.
+Keep all existing hostnames.
 
-env file is generated at location mentioned in command.
+Alternatively, use a separate Caddy project for the alias. In this case,
+leave the alias out of the bench's Traefik rule. Create
+`~/gitops/custom-one-example.env` with a unique router name, the public
+hostname and the existing bench's network name (its `ROUTER` value).
 
-Generate yaml to reverse proxy:
+```dotenv
+ROUTER=custom-one-example
+SITES_RULE=Host(`custom-one.example.com`)
+BENCH_NETWORK=erpnext-one
+```
+
+When upgrading a custom-domain project, move each old `BASE_SITE`
+value to the right-hand side of the corresponding alias map entry. Regenerate
+and redeploy the proxy too, so Traefik stops replacing `Host` and Caddy uses
+the bench-specific frontend address. See [Upgrade Socket.IO deployments](../11-how-to/14-upgrade-realtime.md).
+
+For HTTPS, use both overrides below. For HTTP on a LAN, omit
+`compose.custom-domain-ssl.yaml`. The TLS override tells Caddy to forward
+the HTTPS scheme even though Traefik connects to Caddy over HTTP. Restrict
+access to Caddy to trusted callers.
 
 ```shell
 docker compose --project-name custom-one-example \
   --env-file ~/gitops/custom-one-example.env \
   -f overrides/compose.custom-domain.yaml \
   -f overrides/compose.custom-domain-ssl.yaml config > ~/gitops/custom-one-example.yaml
-```
-
-For LAN setup do not override `compose.custom-domain-ssl.yaml`.
-
-Deploy `erpnext-two` containers:
-
-```shell
 docker compose --project-name custom-one-example -f ~/gitops/custom-one-example.yaml up -d
 ```
 

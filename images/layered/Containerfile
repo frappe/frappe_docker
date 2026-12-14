@@ -51,6 +51,7 @@ VOLUME [ \
 
 USER root
 # This entrypoint script link build assets of the image to the mounted sites volume at container initialization
+COPY resources/core/frappe-realtime.cjs /usr/local/lib/frappe-realtime.cjs
 COPY resources/core/main-entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 755 /usr/local/bin/entrypoint.sh
 

@@ -32,18 +32,23 @@ frontend:
 
 ### Websocket
 
-For `websocket` service to act as socketio backend, you need to pass `["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]` as container `command`
-
-Example change:
+Use an updated application image and keep its entrypoint. The standard
+Node command activates the private realtime configuration. If Gunicorn
+has a different internal address, set `BACKEND` on both the frontend and
+websocket services. Follow the [Socket.IO upgrade guide](../11-how-to/14-upgrade-realtime.md)
+before rolling out the frontend.
 
 ```yaml
-# ... removed for brevity
 websocket:
   image: frappe/erpnext:${ERPNEXT_VERSION:?ERPNext version not set}
-  command:
-    - node
-    - /home/frappe/frappe-bench/apps/frappe/socketio.js
-# ... removed for brevity
+  command: ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
+  environment:
+    BACKEND: backend:8000
+  depends_on:
+    configurator:
+      condition: service_completed_successfully
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
 ```
 
 ### Configurator

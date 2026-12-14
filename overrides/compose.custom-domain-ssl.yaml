@@ -1,5 +1,7 @@
 services:
   custom-domain:
+    environment:
+      PUBLIC_SCHEME: https
     labels:
       - traefik.http.routers.${ROUTER}.entrypoints=http,https
       - traefik.http.routers.${ROUTER}.tls.certresolver=le
