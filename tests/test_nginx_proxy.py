@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 import pytest
 
 from tests.realtime import POLLING
-from tests.utils import Compose, assert_oauth_return_url, wait_for_url
+from tests.utils import Compose, assert_oauth_return_url, wait_for_frontend
 
 SITE = "nginx-proxy-tests.localhost"
 SSL_OVERRIDE = "overrides/compose.nginxproxy-ssl.yaml"
@@ -180,7 +180,7 @@ def test_public_http_ignores_client_protocol(frappe_setup):
     compose, _ = frappe_setup
     compose("up", "-d", "--no-deps", "frontend", "nginx-proxy")
     url = "http://" + compose.output("port", "nginx-proxy", "80").strip()
-    wait_for_url(f"{url}/api/method/ping", SITE).close()
+    wait_for_frontend(url, SITE)
     assert_realtime_published_port(url)
     for value in ("http", "https", "unknown"):
         assert_oauth_return_url(
@@ -213,7 +213,7 @@ def test_public_https_ignores_client_protocol(frappe_setup):
         "-f", SSL_OVERRIDE, "-f", str(tls_override), "port", "nginx-proxy", "443"
     ).strip()
     url = f"https://{address}"
-    wait_for_url(f"{url}/api/method/ping", SITE).close()
+    wait_for_frontend(url, SITE)
     assert_realtime_published_port(url)
     for value in ("http", "https", "unknown"):
         assert_oauth_return_url(

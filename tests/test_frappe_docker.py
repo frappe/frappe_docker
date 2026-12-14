@@ -12,6 +12,7 @@ from tests.utils import (
     Compose,
     assert_oauth_return_url,
     check_url_content,
+    wait_for_frontend,
     wait_for_url,
 )
 
@@ -140,7 +141,7 @@ def realtime_frontend(compose: Compose, frappe_site: str, tmp_path_factory):
         try:
             compose(*files, "up", "-d", "--no-deps", "frontend")
             address = compose.output(*files, "port", "frontend", "8080").strip()
-            wait_for_url(f"http://{address}/api/method/ping", alias).close()
+            wait_for_frontend(f"http://{address}", alias)
             yield address, alias
         finally:
             compose("up", "-d", "--no-deps", "frontend")
@@ -314,7 +315,7 @@ def proxy_frontend(compose: Compose, frappe_site: str, tmp_path: Path, request):
             "-f", str(override), "port", "frontend", "8080"
         ).strip()
         url = f"http://{address}"
-        wait_for_url(f"{url}/api/method/ping", frappe_site).close()
+        wait_for_frontend(url, frappe_site)
         yield url
     finally:
         compose("up", "-d", "--no-deps", "--force-recreate", "backend", "frontend")

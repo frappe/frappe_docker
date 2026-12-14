@@ -91,7 +91,17 @@ def check_url_content(
     raise RuntimeError(f"Couldn't verify expected content from {url}")
 
 
-def wait_for_url(url: str, site_name: str, attempts: int = 100) -> HTTPResponse:
+def wait_for_frontend(base_url: str, site_name: str) -> None:
+    # After recreation, Gunicorn may still be starting or docker-gen may
+    # still be registering the virtual host. Allow a minute for the full path.
+    wait_for_url(
+        f"{base_url}/api/method/ping", site_name, attempts=120, interval=0.5
+    ).close()
+
+
+def wait_for_url(
+    url: str, site_name: str, attempts: int = 100, interval: float = 0.1
+) -> HTTPResponse:
     request = Request(url, headers={"Host": site_name})
 
     # This is needed to check https override
@@ -111,7 +121,7 @@ def wait_for_url(url: str, site_name: str, attempts: int = 100) -> HTTPResponse:
         except URLError as exc:
             last_error = exc
 
-        time.sleep(0.1)
+        time.sleep(interval)
 
     raise RuntimeError(f"Couldn't ping {url}") from last_error
 
