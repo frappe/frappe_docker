@@ -12,7 +12,12 @@ from urllib.request import Request, urlopen
 import pytest
 
 from tests.realtime import POLLING
-from tests.utils import Compose, assert_oauth_return_url, wait_for_frontend
+from tests.utils import (
+    Compose,
+    assert_oauth_return_url,
+    wait_for_frontend,
+    wait_for_url,
+)
 
 SITE = "nginx-proxy-tests.localhost"
 SSL_OVERRIDE = "overrides/compose.nginxproxy-ssl.yaml"
@@ -158,18 +163,23 @@ def assert_realtime_published_port(base_url: str):
     url = urlsplit(base_url)
     assert url.port not in (None, 80, 443)
     authority = f"{SITE}:{url.port}"
-    headers = {"Host": authority, "Origin": f"{url.scheme}://{authority}"}
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
-    request = Request(base_url + POLLING, headers=headers)
-    with urlopen(request, context=context, timeout=10) as response:
+    # During a proxy reload, ping can succeed while a worker still serves
+    # the old routes. Wait for the actual handshake with the published port.
+    with wait_for_url(
+        base_url + POLLING, authority, origin=f"{url.scheme}://{authority}"
+    ) as response:
         opening = response.read()
         assert opening.startswith(b"0")
         assert json.loads(opening[1:])["sid"]
 
-    # Dropping the public port from Origin must still be rejected.
-    request.add_header("Origin", f"{url.scheme}://{SITE}")
+    # Dropping the public port from Origin must still be rejected immediately.
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    request = Request(
+        base_url + POLLING,
+        headers={"Host": authority, "Origin": f"{url.scheme}://{SITE}"},
+    )
     with pytest.raises(HTTPError) as rejected:
         urlopen(request, context=context, timeout=10)
     with rejected.value as response:
