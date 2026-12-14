@@ -150,13 +150,17 @@ jobs:
             --set 'ingress.tls[0].secretName=example' \
             --set-string 'nginx.envVars[0].name=TRUST_UPSTREAM_FORWARDED_PROTO' \
             --set-string 'nginx.envVars[0].value=on' \
-            --show-only templates/deployment-socketio.yaml \
+            --show-only templates/job-configure-bench.yaml \
             --show-only templates/deployment-nginx.yaml |
             yq -o=json '.spec.template.spec.containers[]' |
             jq -s '
               def setting($service; $key):
                 [.[] | select(.name == $service) | .env[]? | select(.name == $key) | .value];
-              setting("socketio"; "BACKEND") == ["accounts-gunicorn:8765"] and
+              setting("configure"; "WEBSERVER_HOST") == ["accounts-gunicorn"] and
+              setting("configure"; "WEBSERVER_PORT") == ["8765"] and
+              any(.[]; .name == "configure" and
+                (.args | join(" ") | contains("set-config -g webserver_host") and contains("set-config -gp webserver_port"))) and
+              setting("nginx"; "BACKEND") == ["accounts-gunicorn:8765"] and
               setting("nginx"; "TRUST_UPSTREAM_FORWARDED_PROTO") == ["on"]
             ')
           echo "ready=$ready" >> "$GITHUB_OUTPUT"

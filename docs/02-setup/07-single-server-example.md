@@ -30,7 +30,7 @@ This recipe assumes trusted peers on the bench, shared MariaDB, and shared
 Traefik networks. A Gunicorn IP allowlist alone does not isolate benches; see
 [proxy trust boundaries](../13-explanation/04-tls-ssl-approaches.md#forwarded-protocol-and-trust-boundaries).
 
-Before upgrading existing benches, [update the websocket network and
+Before upgrading existing benches, [update the websocket network, rerun the configurator and
 verify backend resolution](../11-how-to/14-upgrade-realtime.md#deploy-and-verify).
 Do this before rolling out the new frontend.
 

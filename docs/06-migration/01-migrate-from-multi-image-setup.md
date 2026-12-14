@@ -32,18 +32,15 @@ frontend:
 
 ### Websocket
 
-Use an updated application image and keep its entrypoint. The standard
-Node command activates the private realtime configuration. If Gunicorn
-has a different internal address, set `BACKEND` on both the frontend and
-websocket services. Follow the [Socket.IO upgrade guide](../11-how-to/14-upgrade-realtime.md)
+Use an updated application image and keep its entrypoint. Run the
+configurator with the internal Gunicorn host and port before starting
+Socket.IO. Follow the [Socket.IO upgrade guide](../11-how-to/14-upgrade-realtime.md)
 before rolling out the frontend.
 
 ```yaml
 websocket:
   image: frappe/erpnext:${ERPNEXT_VERSION:?ERPNext version not set}
   command: ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
-  environment:
-    BACKEND: backend:8000
   depends_on:
     configurator:
       condition: service_completed_successfully
@@ -72,6 +69,8 @@ configurator:
       bench set-config -g redis_cache "redis://$$REDIS_CACHE";
       bench set-config -g redis_queue "redis://$$REDIS_QUEUE";
       bench set-config -gp socketio_port $$SOCKETIO_PORT;
+      bench set-config -g webserver_host backend &&
+      bench set-config -gp webserver_port 8000;
   environment:
     DB_HOST: db
     DB_PORT: "3306"

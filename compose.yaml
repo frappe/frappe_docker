@@ -34,12 +34,15 @@ services:
         bench set-config -g redis_socketio "redis://$$REDIS_QUEUE";
         bench set-config -gp socketio_port $$SOCKETIO_PORT;
         bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell;
+        bench set-config -g webserver_host "$${BACKEND%:*}" &&
+        bench set-config -gp webserver_port "$${BACKEND##*:}";
     environment:
       DB_HOST: ${DB_HOST:-}
       DB_PORT: ${DB_PORT:-}
       REDIS_CACHE: ${REDIS_CACHE:-}
       REDIS_QUEUE: ${REDIS_QUEUE:-}
       SOCKETIO_PORT: 9000
+      BACKEND: ${BACKEND:-backend:8000}
     depends_on: {}
     restart: on-failure
 
@@ -63,7 +66,7 @@ services:
     # Must exceed NGINX_WORKER_SHUTDOWN_TIMEOUT. Set explicitly: engine defaults vary.
     stop_grace_period: 10s
     environment:
-      BACKEND: backend:8000
+      BACKEND: ${BACKEND:-backend:8000}
       SOCKETIO: websocket:9000
       NGINX_LISTEN_PORT: ${NGINX_LISTEN_PORT:-8080}
       TRUST_UPSTREAM_FORWARDED_PROTO: ${TRUST_UPSTREAM_FORWARDED_PROTO:-off}

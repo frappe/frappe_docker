@@ -11,10 +11,19 @@ rm -rf "$ASSETS_PATH"
 mkdir -p "$(dirname "$ASSETS_PATH")"
 ln -s "$BAKED_PATH" "$ASSETS_PATH"
 
-# Compose and Helm both run this command, including older deployment files.
-# Load the callback settings before Frappe reads its configuration.
+# Check the framework's actual callback before starting Socket.IO. Older
+# releases and unmigrated sites can silently fall back to the public origin.
 if [[ ${1##*/} == node && ${2:-} -ef apps/frappe/socketio.js ]]; then
-  set -- "$1" --require /usr/local/lib/frappe-realtime.cjs "${@:2}"
+  "$1" -e '
+    const { get_url } = require("./apps/frappe/realtime/utils");
+    const { webserver_host: host, webserver_port: port } = require("./apps/frappe/node_utils").get_conf();
+    const socket = { request: { headers: { origin: "https://example.invalid" } } };
+    if (!host || !/^(?:[\w.-]+|\[[a-f\d:.]+\])$/i.test(host) || !Number(port) ||
+        get_url(socket, "/") !== new URL("http://" + host + ":" + port).href) {
+      throw new Error("Socket.IO requires Frappe v16.53.0+ and internal webserver_host and webserver_port settings. " +
+                      "Run the updated configurator first.");
+    }
+  '
 fi
 
 exec "$@"

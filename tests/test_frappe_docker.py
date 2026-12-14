@@ -79,23 +79,24 @@ def test_assets_endpoint(frappe_site: str):
 
 
 @pytest.mark.parametrize(
-    ("environment", "expected"),
+    ("config", "expected"),
     [
-        ([], "http://backend:8000/check"),
+        (None, "http://backend:8000/check"),
         (
-            ["KUBERNETES_SERVICE_HOST=127.0.0.1", "BACKEND=accounts-gunicorn:8765"],
+            {"webserver_host": "accounts-gunicorn", "webserver_port": 8765},
             "http://accounts-gunicorn:8765/check",
         ),
-        (["KUBERNETES_SERVICE_HOST=127.0.0.1"], None),
+        ({}, None),
+        ({"webserver_host": "backend"}, None),
+        ({"webserver_port": 8000}, None),
     ],
-    ids=["image-only", "helm", "helm-missing-service"],
+    ids=["compose", "helm", "unmigrated", "missing-port", "missing-host"],
 )
-def test_realtime_image_entrypoint(
-    compose: Compose, tmp_path: Path, environment, expected
-):
-    # Exercise the legacy command. Replace only the listener so we can inspect
-    # Frappe's real resolver without binding a port or sending credentials.
-    script = "/home/frappe/frappe-bench/apps/frappe/socketio.js"
+def test_realtime_image_entrypoint(compose: Compose, tmp_path: Path, config, expected):
+    # Exercise the stock Node command without opening a socket. The first
+    # case reads the real configurator output from the shared sites volume.
+    bench = "/home/frappe/frappe-bench"
+    script = f"{bench}/apps/frappe/socketio.js"
     probe = tmp_path / "socketio.js"
     probe.write_text("""
 const { get_url } = require("./realtime/utils");
@@ -112,13 +113,15 @@ console.log(get_url(socket, "/check"));
         "-v",
         f"{probe}:{script}:ro",
     ]
-    for setting in environment:
-        args.extend(("-e", setting))
+    if config is not None:
+        settings = tmp_path / "common_site_config.json"
+        settings.write_text(json.dumps(config))
+        args.extend(("-v", f"{settings}:{bench}/sites/common_site_config.json:ro"))
     args.extend(("websocket", "node", script))
     if expected is None:
         with pytest.raises(subprocess.CalledProcessError) as failed:
             compose.output(*args)
-        assert "Set BACKEND" in failed.value.stderr
+        assert "Run the updated configurator" in failed.value.stderr
     else:
         assert compose.output(*args).splitlines()[-1] == expected
 
@@ -148,11 +151,30 @@ def realtime_frontend(compose: Compose, frappe_site: str, tmp_path_factory):
 
 
 class TestRealtime:
+    def test_public_link(self, compose: Compose, frappe_site: str, python_path: str):
+        # OAuth redirects use request.url. Exercise links generated outside a request too.
+        compose.exec(
+            "backend",
+            python_path,
+            "-c",
+            """
+import os
+import sys
+import frappe
+from frappe.utils import get_url
+
+frappe.init(site=sys.argv[1], sites_path=os.path.abspath("sites"))
+frappe.local.conf.host_name = "https://portal.example.test"
+url = get_url("/app")
+assert url == "https://portal.example.test/app", url
+""",
+            frappe_site,
+        )
+
     def test_authentication(
         self, realtime_frontend, compose: Compose, frappe_site: str
     ):
         address, alias = realtime_frontend
-        # Setting webserver_port on the entire bench puts :8000 in v15 links.
         assert_oauth_return_url(
             f"http://{address}", alias, "https", {"X-Forwarded-Proto": "https"}
         )
