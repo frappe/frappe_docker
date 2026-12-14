@@ -148,6 +148,8 @@ jobs:
             --set worker.gunicorn.service.port=8765 \
             --set ingress.enabled=true \
             --set 'ingress.tls[0].secretName=example' \
+            --set-string 'nginx.envVars[0].name=TRUST_UPSTREAM_FORWARDED_PROTO' \
+            --set-string 'nginx.envVars[0].value=on' \
             --show-only templates/deployment-socketio.yaml \
             --show-only templates/deployment-nginx.yaml |
             yq -o=json '.spec.template.spec.containers[]' |
@@ -159,7 +161,7 @@ jobs:
             ')
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
           if [[ "$ready" != true ]]; then
-            echo "::warning::Skipping Helm release until the chart configures the Socket.IO backend and trusted TLS ingress. Docker images have already been published."
+            echo "::warning::Skipping Helm release until the chart supports the Socket.IO backend and explicit HTTPS forwarding. Docker images have already been published."
           fi
 
       - name: Release
