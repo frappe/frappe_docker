@@ -179,11 +179,12 @@ For configuration and upgrade steps, see
 
 ## Websocket configuration
 
-The standard Compose project uses `BACKEND` (default `backend:8000`) for
-both nginx and the configurator. The configurator writes the internal host
-and port to `webserver_host` and `webserver_port` in the shared bench
-configuration. Use a trusted HTTP service on this bench's network.
-Rerun the configurator and recreate the websocket service after changes.
+Set `BACKEND` (default `backend:8000`) once in the Compose project
+environment for nginx, the configurator and websocket. Use a trusted
+internal host and a decimal port from 1 to 65535 without leading zeros.
+The configurator writes `webserver_host` and `webserver_port` to the shared
+bench configuration. After changing `BACKEND`, run
+`docker compose up -d frontend` with dependencies so Socket.IO reloads it.
 See [Upgrade Socket.IO deployments](../11-how-to/14-upgrade-realtime.md).
 
 ## Frontend Nginx Configuration (inside the frontend container)

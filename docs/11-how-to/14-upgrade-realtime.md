@@ -36,10 +36,18 @@ bench set-config -gp webserver_port 8000
 ```
 
 The standard `compose.yaml` passes `BACKEND` (default `backend:8000`) to
-both the configurator and the frontend. Set it in the project environment
-when Gunicorn has a different address. An override on just the frontend
-will leave Socket.IO pointing to the old address. Keep Gunicorn and
-Socket.IO private. Only use a trusted backend on this bench's network.
+the configurator, frontend and websocket. Set it once in the project
+environment. Use a trusted host on this bench's network and a decimal
+port from 1 to 65535 without leading zeros. For IPv6, put the address in
+brackets, for example `[fd00::10]:8000`. Keep Gunicorn and Socket.IO private.
+
+After the initial upgrade, change `BACKEND` and run
+`docker compose up -d frontend` with the same project and overrides.
+Compose reruns the configurator and recreates the websocket service so
+it reads the new settings. Using `--no-deps` skips those steps. If you
+deploy saved Compose YAML, regenerate it first. The configurator rejects
+invalid addresses before writing settings. When `BACKEND` is set, the
+websocket service refuses to start if the shared address differs.
 
 ### Helm
 
@@ -49,8 +57,8 @@ the nginx Deployment's `BACKEND`. For example, for
 `accounts-gunicorn:8765`, use `accounts-gunicorn` and `8765` in the
 commands above. If you have an older chart, a disabled Job or custom
 configuration arguments, run those commands in an existing backend pod
-with the shared sites volume mounted. Setting `BACKEND` on the Socket.IO
-pod alone has no effect on Frappe v16.
+with the shared sites volume mounted. The Socket.IO pod can omit `BACKEND`.
+If set, it must match the shared host and port. It cannot replace them.
 
 Wait for the configuration Job to finish, then restart the Socket.IO
 workload before switching frontend traffic. Repeat this step after a

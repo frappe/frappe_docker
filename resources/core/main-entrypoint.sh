@@ -17,10 +17,12 @@ if [[ ${1##*/} == node && ${2:-} -ef apps/frappe/socketio.js ]]; then
   "$1" -e '
     const { get_url } = require("./apps/frappe/realtime/utils");
     const { webserver_host: host, webserver_port: port } = require("./apps/frappe/node_utils").get_conf();
+    const address = host + ":" + port;
     const socket = { request: { headers: { origin: "https://example.invalid" } } };
     if (!host || !/^(?:[\w.-]+|\[[a-f\d:.]+\])$/i.test(host) || !Number(port) ||
-        get_url(socket, "/") !== new URL("http://" + host + ":" + port).href) {
-      throw new Error("Socket.IO requires Frappe v16.53.0+ and internal webserver_host and webserver_port settings. " +
+        (process.env.BACKEND && process.env.BACKEND !== address) ||
+        get_url(socket, "/") !== new URL("http://" + address).href) {
+      throw new Error("Socket.IO requires Frappe v16.53.0+ and webserver_host and webserver_port matching the internal backend. " +
                       "Run the updated configurator first.");
     }
   '

@@ -79,20 +79,33 @@ def test_assets_endpoint(frappe_site: str):
 
 
 @pytest.mark.parametrize(
-    ("config", "expected"),
+    ("config", "backend", "expected"),
     [
-        (None, "http://backend:8000/check"),
+        (None, None, "http://backend:8000/check"),
         (
             {"webserver_host": "accounts-gunicorn", "webserver_port": 8765},
+            "",
             "http://accounts-gunicorn:8765/check",
         ),
-        ({}, None),
-        ({"webserver_host": "backend"}, None),
-        ({"webserver_port": 8000}, None),
+        ({}, None, None),
+        ({"webserver_host": "backend"}, None, None),
+        ({"webserver_port": 8000}, None, None),
+        (None, "other-gunicorn:8000", None),
+        (None, "backend:8765", None),
     ],
-    ids=["compose", "helm", "unmigrated", "missing-port", "missing-host"],
+    ids=[
+        "compose",
+        "helm",
+        "unmigrated",
+        "missing-port",
+        "missing-host",
+        "stale-host",
+        "stale-port",
+    ],
 )
-def test_realtime_image_entrypoint(compose: Compose, tmp_path: Path, config, expected):
+def test_realtime_image_entrypoint(
+    compose: Compose, tmp_path: Path, config, backend, expected
+):
     # Exercise the stock Node command without opening a socket. The first
     # case reads the real configurator output from the shared sites volume.
     bench = "/home/frappe/frappe-bench"
@@ -117,6 +130,8 @@ console.log(get_url(socket, "/check"));
         settings = tmp_path / "common_site_config.json"
         settings.write_text(json.dumps(config))
         args.extend(("-v", f"{settings}:{bench}/sites/common_site_config.json:ro"))
+    if backend is not None:
+        args.extend(("-e", f"BACKEND={backend}"))
     args.extend(("websocket", "node", script))
     if expected is None:
         with pytest.raises(subprocess.CalledProcessError) as failed:
@@ -124,6 +139,31 @@ console.log(get_url(socket, "/check"));
         assert "Run the updated configurator" in failed.value.stderr
     else:
         assert compose.output(*args).splitlines()[-1] == expected
+
+
+@pytest.mark.parametrize(
+    "backend",
+    [
+        "new-host:08000",
+        "new-host:0",
+        "new-host:65536",
+        "new-host",
+        "http://new-host:80",
+    ],
+)
+def test_invalid_backend_preserves_settings(compose: Compose, backend: str):
+    def settings():
+        return compose.output(
+            "exec", "-T", "backend", "cat", "sites/common_site_config.json"
+        )
+
+    before = settings()
+    with pytest.raises(subprocess.CalledProcessError) as failed:
+        compose.output(
+            "run", "--rm", "--no-deps", "-T", "-e", f"BACKEND={backend}", "configurator"
+        )
+    assert "BACKEND requires" in failed.value.stderr
+    assert settings() == before
 
 
 @pytest.fixture(scope="class")
@@ -217,6 +257,28 @@ assert url == "https://portal.example.test/app", url
         realtime.request(address, host, realtime.POLLING, headers=headers, status=403)
         headers.update({"Connection": "Upgrade", "Upgrade": "websocket"})
         realtime.request(address, host, realtime.WEBSOCKET, headers=headers, status=403)
+
+
+def test_backend_change(compose: Compose, frappe_site: str, monkeypatch):
+    # Use a second Gunicorn container so the old callback cannot still succeed.
+    target = f"{compose.project_name}-alternate"
+    address = compose.output("port", "proxy", "80").strip()
+    previous = compose.output("ps", "-q", "websocket").strip()
+    compose("run", "-d", "--rm", "--no-deps", "--name", target, "backend")
+    try:
+        with monkeypatch.context() as environment:
+            environment.setenv("BACKEND", f"{target}:8000")
+            compose("up", "-d", "frontend")
+            current = compose.output("ps", "-q", "websocket").strip()
+            assert previous and current and previous != current
+            compose("stop", "backend")
+            wait_for_frontend(f"http://{address}", frappe_site)
+            cookie = realtime.login(address, frappe_site)
+            realtime.check_polling(compose, address, frappe_site, frappe_site, cookie)
+    finally:
+        subprocess.run(["docker", "rm", "-f", target], check=True)
+        compose("up", "-d", "frontend")
+        wait_for_frontend(f"http://{address}", frappe_site)
 
 
 def test_files_reachable(frappe_site: str, tmp_path: Path, compose: Compose):
