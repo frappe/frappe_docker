@@ -22,6 +22,7 @@ on:
       - .dockerignore
       - requirements-test.txt
       - overrides/**
+      - resources/nginx-proxy/**
       - tests/**
       - compose.yaml
       - docker-bake.hcl
@@ -45,6 +46,7 @@ on:
       - .dockerignore
       - requirements-test.txt
       - overrides/**
+      - resources/nginx-proxy/**
       - tests/**
       - compose.yaml
       - docker-bake.hcl

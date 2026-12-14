@@ -45,7 +45,7 @@ HTTPS_PUBLISH_PORT=8443
 ```
 
 The HTTP-01 challenge still requires public access on port 80. The
-nginx-proxy override mounts `overrides/nginx-proxy.conf` read-only
+nginx-proxy override mounts `resources/nginx-proxy/proxy.conf` read-only
 to preserve the browser's hostname and port. Keep that file available
 on the Docker host. If you move a rendered Compose file to another host,
 check the bind mount path before deploying.

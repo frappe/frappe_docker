@@ -80,7 +80,7 @@ DNS names are case-insensitive. Explicit default ports (HTTP 80 and HTTPS 443) a
 It supplies the public origin when a same-origin polling request omits it.
 
 If you use the [nginx-proxy override](02-nginx-proxy-acme-companion.md),
-regenerate your deployment with its read-only `overrides/nginx-proxy.conf`
+regenerate your deployment with its read-only `resources/nginx-proxy/proxy.conf`
 mount. The proxy needs the original `Host` header when the published port
 differs from its listener.
 

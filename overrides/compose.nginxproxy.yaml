@@ -14,7 +14,7 @@ services:
       - ${HTTP_PUBLISH_PORT:-80}:80
     volumes:
       - type: bind
-        source: ./overrides/nginx-proxy.conf
+        source: ./resources/nginx-proxy/proxy.conf
         target: /etc/nginx/proxy.conf
         read_only: true
         bind:
