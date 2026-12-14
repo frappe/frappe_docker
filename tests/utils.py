@@ -100,9 +100,16 @@ def wait_for_frontend(base_url: str, site_name: str) -> None:
 
 
 def wait_for_url(
-    url: str, site_name: str, attempts: int = 100, interval: float = 0.1
+    url: str,
+    site_name: str,
+    attempts: int = 100,
+    interval: float = 0.1,
+    *,
+    origin: Optional[str] = None,
 ) -> HTTPResponse:
     request = Request(url, headers={"Host": site_name})
+    if origin is not None:
+        request.add_header("Origin", origin)
 
     # This is needed to check https override
     ctx = ssl.create_default_context()
@@ -112,7 +119,7 @@ def wait_for_url(
     last_error = None
     for _ in range(attempts):
         try:
-            return urlopen(request, context=ctx)
+            return urlopen(request, context=ctx, timeout=10)
         except HTTPError as exc:
             if exc.code not in (404, 502, 503):
                 raise
