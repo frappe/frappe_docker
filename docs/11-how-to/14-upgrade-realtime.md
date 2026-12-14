@@ -14,7 +14,8 @@ even if you usually upgrade only the image.
 
 Use Frappe **v16.53.0 or later on v16** and the updated nginx template.
 Check the framework version with `bench version` inside the image. Rebuild
-custom images, including the base used for layered builds. For v15 use the
+custom and layered images from this checkout. The layered build copies the
+nginx configuration over the versions in the base image. For v15 use the
 `version-15` deployment instructions. A shared `webserver_port` can change
 public links on v15 and in v16 developer mode.
 
@@ -23,8 +24,11 @@ Use the updated image for the configurator too. It includes
 configurator writes `webserver_host` and `webserver_port` to
 `sites/common_site_config.json`. The standard Socket.IO server reads both
 at startup to check sessions with Gunicorn. Keep the image entrypoint and
-the usual Node command. The entrypoint checks Frappe's callback URL without
-making a request and stops startup if the settings are missing or ignored.
+the usual Node command. Before starting Socket.IO, the entrypoint validates
+the saved host and port using the same rules as Compose, even when Helm or
+a manual installation supplies them. It checks Frappe's callback URL
+without making a request and stops startup if the settings are missing,
+invalid or ignored.
 
 **Updating the image alone is insufficient.** Regenerate the Compose file,
 run the configurator and recreate the websocket service. For an installation

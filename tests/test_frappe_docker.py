@@ -81,26 +81,42 @@ def test_assets_endpoint(frappe_site: str):
 @pytest.mark.parametrize(
     ("config", "backend", "expected"),
     [
-        (None, None, "http://backend:8000/check"),
-        (
+        pytest.param(None, None, "http://backend:8000/check", id="compose"),
+        pytest.param(
             {"webserver_host": "accounts-gunicorn", "webserver_port": 8765},
             "",
             "http://accounts-gunicorn:8765/check",
+            id="helm",
         ),
-        ({}, None, None),
-        ({"webserver_host": "backend"}, None, None),
-        ({"webserver_port": 8000}, None, None),
-        (None, "other-gunicorn:8000", None),
-        (None, "backend:8765", None),
-    ],
-    ids=[
-        "compose",
-        "helm",
-        "unmigrated",
-        "missing-port",
-        "missing-host",
-        "stale-host",
-        "stale-port",
+        pytest.param(
+            {"webserver_host": "[::1]", "webserver_port": "8000"},
+            "",
+            "http://[::1]:8000/check",
+            id="manual-ipv6",
+        ),
+        pytest.param({}, "", None, id="unmigrated"),
+        pytest.param({"webserver_host": "backend"}, "", None, id="missing-port"),
+        pytest.param({"webserver_port": 8000}, "", None, id="missing-host"),
+        pytest.param(
+            {"webserver_host": "backend", "webserver_port": "08000"},
+            "",
+            None,
+            id="zero-padded-port",
+        ),
+        pytest.param(
+            {"webserver_host": "127.1", "webserver_port": 8000},
+            "",
+            None,
+            id="ambiguous-ip",
+        ),
+        pytest.param(
+            {"webserver_host": "bad-name-", "webserver_port": 8000},
+            "",
+            None,
+            id="invalid-host",
+        ),
+        pytest.param(None, "other-gunicorn:8000", None, id="stale-host"),
+        pytest.param(None, "backend:8765", None, id="stale-port"),
     ],
 )
 def test_realtime_image_entrypoint(
