@@ -5,11 +5,13 @@ import os
 import ssl
 import subprocess
 from http.cookies import SimpleCookie
+from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 import pytest
 
+from tests.realtime import POLLING
 from tests.utils import Compose, assert_oauth_return_url, wait_for_url
 
 SITE = "nginx-proxy-tests.localhost"
@@ -150,11 +152,36 @@ def assert_login_cookie(base_url: str, forwarded_proto: str):
         assert bool(cookies["sid"]["secure"]) == (urlsplit(base_url).scheme == "https")
 
 
+def assert_realtime_published_port(base_url: str):
+    # The proxy listens on 80/443, but the client uses a published loopback
+    # port. Use the same authority a browser sends, including that port.
+    url = urlsplit(base_url)
+    assert url.port not in (None, 80, 443)
+    authority = f"{SITE}:{url.port}"
+    headers = {"Host": authority, "Origin": f"{url.scheme}://{authority}"}
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    request = Request(base_url + POLLING, headers=headers)
+    with urlopen(request, context=context, timeout=10) as response:
+        opening = response.read()
+        assert opening.startswith(b"0")
+        assert json.loads(opening[1:])["sid"]
+
+    # Dropping the public port from Origin must still be rejected.
+    request.add_header("Origin", f"{url.scheme}://{SITE}")
+    with pytest.raises(HTTPError) as rejected:
+        urlopen(request, context=context, timeout=10)
+    with rejected.value as response:
+        assert response.code == 403
+
+
 def test_public_http_ignores_client_protocol(frappe_setup):
     compose, _ = frappe_setup
     compose("up", "-d", "--no-deps", "frontend", "nginx-proxy")
     url = "http://" + compose.output("port", "nginx-proxy", "80").strip()
     wait_for_url(f"{url}/api/method/ping", SITE).close()
+    assert_realtime_published_port(url)
     for value in ("http", "https", "unknown"):
         assert_oauth_return_url(
             url,
@@ -187,6 +214,7 @@ def test_public_https_ignores_client_protocol(frappe_setup):
     ).strip()
     url = f"https://{address}"
     wait_for_url(f"{url}/api/method/ping", SITE).close()
+    assert_realtime_published_port(url)
     for value in ("http", "https", "unknown"):
         assert_oauth_return_url(
             url,

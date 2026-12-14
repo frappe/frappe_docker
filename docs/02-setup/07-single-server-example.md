@@ -30,6 +30,10 @@ This recipe assumes trusted peers on the bench, shared MariaDB, and shared
 Traefik networks. A Gunicorn IP allowlist alone does not isolate benches; see
 [proxy trust boundaries](../13-explanation/04-tls-ssl-approaches.md#forwarded-protocol-and-trust-boundaries).
 
+Before upgrading existing benches, [update the websocket network and
+verify backend resolution](../11-how-to/14-upgrade-realtime.md#deploy-and-verify).
+Do this before rolling out the new frontend.
+
 ### Install Docker
 
 Easiest way to install docker is to use the [convenience script](https://docs.docker.com/engine/install/ubuntu/#install-using-the-convenience-script).

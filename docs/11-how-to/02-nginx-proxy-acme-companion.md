@@ -37,12 +37,18 @@ NGINX_PROXY_HOSTS=erp.your-domain.com,erp2.your-domain.com
 LETSENCRYPT_EMAIL=admin@example.com
 ```
 
-Optional (non-default ports):
+For example, to publish non-default ports, set
 
 ```bash
-HTTP_PUBLISH_PORT=80
-HTTPS_PUBLISH_PORT=443
+HTTP_PUBLISH_PORT=8088
+HTTPS_PUBLISH_PORT=8443
 ```
+
+The HTTP-01 challenge still requires public access on port 80. The
+nginx-proxy override mounts `resources/nginx-proxy/proxy.conf` read-only
+to preserve the browser's hostname and port. Keep that file available
+on the Docker host. If you move a rendered Compose file to another host,
+check the bind mount path before deploying.
 
 ## Compose setup (HTTPS)
 
