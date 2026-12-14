@@ -37,10 +37,9 @@ bench network.
 
 ### Helm
 
-The stable v16 publication job checks the ERPNext chart before tagging
-images. Maintainers can run the same check with Helm, yq v4 and jq installed
-by passing a local checkout of the chart to
-`.github/scripts/check_helm_realtime.sh /path/to/helm/erpnext`.
+Image publication runs independently of the chart release. If you pin a
+custom image or pull a rebuilt tag, check the following settings even when
+the chart version stays the same.
 
 Check the rendered Deployment manifests before changing the image tag.
 Set the socketio container's `BACKEND` to the same address as nginx. When
