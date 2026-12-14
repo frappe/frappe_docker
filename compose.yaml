@@ -84,15 +84,8 @@ services:
     <<: [*depends_on_configurator, *customizable_image]
     platform: linux/amd64
     command:
-      - bash
-      - -ec
-      - |
-        # Give Node its own callback address without changing public URLs on v15.
-        export FRAPPE_BENCH_ROOT="$$PWD/.realtime"
-        mkdir -p -m 700 "$$FRAPPE_BENCH_ROOT"
-        jq -e '. + {webserver_host: "backend", webserver_port: 8000}' \
-          sites/common_site_config.json > "$$FRAPPE_BENCH_ROOT/config.json"
-        exec node apps/frappe/socketio.js
+      - node
+      - /home/frappe/frappe-bench/apps/frappe/socketio.js
     volumes:
       - sites:/home/frappe/frappe-bench/sites
 

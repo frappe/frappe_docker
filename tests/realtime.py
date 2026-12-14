@@ -52,7 +52,21 @@ def login(address: str, host: str) -> str:
     return cookies["sid"].OutputString(attrs=[])
 
 
-def check_polling(address: str, host: str, site: str, cookie: str) -> None:
+def publish_user_event(compose: Compose, site: str) -> str:
+    # Joining a namespace alone can also succeed for Guest.
+    event = {
+        "namespace": site,
+        "room": "user:Administrator",
+        "event": "realtime_test",
+        "message": "ok",
+    }
+    compose.exec("redis-queue", "redis-cli", "publish", "events", json.dumps(event))
+    return f'42/{site},["realtime_test","ok"]'
+
+
+def check_polling(
+    compose: Compose, address: str, host: str, site: str, cookie: str
+) -> None:
     # A same-origin GET can omit Origin. Connect to the site namespace as well
     # as opening Engine.IO, because authentication happens at namespace connect.
     headers = {"Cookie": cookie}
@@ -69,6 +83,9 @@ def check_polling(address: str, host: str, site: str, cookie: str) -> None:
     )
     _, connected = request(address, host, path, headers=headers)
     assert connected.startswith(packet), connected
+    expected = publish_user_event(compose, site)
+    _, received = request(address, host, path, headers=headers)
+    assert received == expected
     request(address, host, path, headers=headers, body="1")
 
 
@@ -87,12 +104,5 @@ def check_websocket(
         packet = f"40/{site},"
         ws.send(packet)
         assert ws.recv(timeout=10).startswith(packet)
-        # Guest connections also succeed. Verify the authenticated room.
-        event = {
-            "namespace": site,
-            "room": "user:Administrator",
-            "event": "realtime_test",
-            "message": "ok",
-        }
-        compose.exec("redis-queue", "redis-cli", "publish", "events", json.dumps(event))
-        assert ws.recv(timeout=10) == f'42/{site},["realtime_test","ok"]'
+        expected = publish_user_event(compose, site)
+        assert ws.recv(timeout=10) == expected

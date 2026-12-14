@@ -77,6 +77,51 @@ def test_assets_endpoint(frappe_site: str):
     )
 
 
+@pytest.mark.parametrize(
+    ("environment", "expected"),
+    [
+        ([], "http://backend:8000/check"),
+        (
+            ["KUBERNETES_SERVICE_HOST=127.0.0.1", "BACKEND=accounts-gunicorn:8765"],
+            "http://accounts-gunicorn:8765/check",
+        ),
+        (["KUBERNETES_SERVICE_HOST=127.0.0.1"], None),
+    ],
+    ids=["image-only", "helm", "helm-missing-service"],
+)
+def test_realtime_image_entrypoint(
+    compose: Compose, tmp_path: Path, environment, expected
+):
+    # Exercise the legacy command. Replace only the listener so we can inspect
+    # Frappe's real resolver without binding a port or sending credentials.
+    script = "/home/frappe/frappe-bench/apps/frappe/socketio.js"
+    probe = tmp_path / "socketio.js"
+    probe.write_text("""
+const { get_url } = require("./realtime/utils");
+const socket = { request: { headers: { origin: "https://portal.example.test" } } };
+console.log(get_url(socket, "/check"));
+""")
+    args = [
+        "run",
+        "--rm",
+        "--no-deps",
+        "-T",
+        "--user",
+        "1000680000:0",
+        "-v",
+        f"{probe}:{script}:ro",
+    ]
+    for setting in environment:
+        args.extend(("-e", setting))
+    args.extend(("websocket", "node", script))
+    if expected is None:
+        with pytest.raises(subprocess.CalledProcessError) as failed:
+            compose.output(*args)
+        assert "Set BACKEND" in failed.value.stderr
+    else:
+        assert compose.output(*args).splitlines()[-1] == expected
+
+
 @pytest.fixture(scope="class")
 def realtime_frontend(compose: Compose, frappe_site: str, tmp_path_factory):
     root = tmp_path_factory.mktemp("realtime")
@@ -112,8 +157,24 @@ class TestRealtime:
         )
         for host in (frappe_site, f"{alias}:8443"):
             cookie = realtime.login(address, host)
-            realtime.check_polling(address, host, frappe_site, cookie)
+            realtime.check_polling(compose, address, host, frappe_site, cookie)
             realtime.check_websocket(compose, address, host, frappe_site, cookie)
+
+    @pytest.mark.parametrize(
+        ("host", "origin", "scheme"),
+        [
+            ("ALIAS.example.test:80", "http://alias.example.test", "http"),
+            ("alias.example.test", "http://ALIAS.example.test:80", "http"),
+            ("alias.example.test:443", "https://alias.example.test", "https"),
+            ("alias.example.test", "https://ALIAS.example.test:443", "https"),
+            ("ALIAS.example.test:8443", "https://alias.example.test:8443", "https"),
+        ],
+    )
+    def test_equivalent_origin(self, realtime_frontend, host, origin, scheme):
+        address, _ = realtime_frontend
+        headers = {"Origin": origin, "X-Forwarded-Proto": scheme}
+        _, opening = realtime.request(address, host, realtime.POLLING, headers=headers)
+        assert opening.startswith("0")
 
     @pytest.mark.parametrize(
         "origin",
@@ -122,6 +183,9 @@ class TestRealtime:
             "https://sibling.example.test",
             "http://{host}",
             "https://{host}:8443",
+            "https://{host}:80",
+            "https://{host}.other.test",
+            "https://{host}/path",
         ],
     )
     def test_rejects_foreign_origin(self, realtime_frontend, origin):

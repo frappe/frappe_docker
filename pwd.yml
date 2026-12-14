@@ -224,15 +224,8 @@ services:
       restart_policy:
         condition: on-failure
     command:
-      - bash
-      - -ec
-      - |
-        # Give Node its own callback address without changing public URLs on v15.
-        export FRAPPE_BENCH_ROOT="$$PWD/.realtime"
-        mkdir -p -m 700 "$$FRAPPE_BENCH_ROOT"
-        jq -e '. + {webserver_host: "backend", webserver_port: 8000}' \
-          sites/common_site_config.json > "$$FRAPPE_BENCH_ROOT/config.json"
-        exec node apps/frappe/socketio.js
+      - node
+      - /home/frappe/frappe-bench/apps/frappe/socketio.js
     environment:
       FRAPPE_REDIS_CACHE: redis://redis-cache:6379
       FRAPPE_REDIS_QUEUE: redis://redis-queue:6379
