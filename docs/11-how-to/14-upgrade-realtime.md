@@ -12,9 +12,10 @@ even if you usually upgrade only the image.
 
 ## Check the runtime
 
-Use an image with this repository's updated nginx template. Rebuild custom
-images, including the base used for layered builds. Check the Frappe framework
-version inside the image with `bench version`. The internal callback requires
+Rebuild custom and layered images from this checkout to pick up the updated
+nginx configuration. The layered build copies these files over the versions
+in the base image. Check the Frappe framework version inside the image with
+`bench version`. The internal callback requires
 **Frappe v15.124.0 or later on v15**.
 The updated image stops the Socket.IO process if Frappe ignores the
 internal callback settings. An ERPNext tag alone does not establish the
