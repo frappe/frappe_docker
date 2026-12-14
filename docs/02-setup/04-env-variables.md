@@ -177,6 +177,13 @@ For configuration and upgrade steps, see
 
 ---
 
+## Websocket configuration
+
+The standard Socket.IO command uses `BACKEND` inside the websocket container
+for internal HTTP callbacks. It defaults to `backend:8000`. For another
+Gunicorn service, set the same trusted `host:port` on both containers. See
+[Upgrade Socket.IO deployments](../11-how-to/14-upgrade-realtime.md).
+
 ## Frontend Nginx Configuration (inside the frontend container)
 
 | Variable                         | Purpose                                                                              | Default                                | Allowed Values                                  |
