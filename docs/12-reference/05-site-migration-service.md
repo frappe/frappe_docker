@@ -12,7 +12,7 @@ The [`compose.migrator.yaml` override](https://github.com/frappe/frappe_docker/b
 | ------------------ | ----------------------------------------------------------------------------------------------------- |
 | Service name       | `migrator`                                                                                            |
 | Image              | `${CUSTOM_IMAGE:-frappe/erpnext}:${CUSTOM_TAG:-$ERPNEXT_VERSION}`, matching the base Compose services |
-| Platform           | `linux/amd64`                                                                                         |
+| Platform           | `${DOCKER_DEFAULT_PLATFORM:-linux/amd64}`                                                             |
 | Sites volume       | `sites:/home/frappe/frappe-bench/sites`                                                               |
 | Startup dependency | `configurator` with `condition: service_completed_successfully`                                       |
 | Entrypoint         | `bash -c`                                                                                             |

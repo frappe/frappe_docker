@@ -23,7 +23,7 @@ x-backend-defaults: &backend_defaults
 services:
   migrator:
     <<: *backend_defaults
-    platform: linux/amd64
+    platform: ${DOCKER_DEFAULT_PLATFORM:-linux/amd64}
     entrypoint:
       - bash
       - -c
