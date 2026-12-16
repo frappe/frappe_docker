@@ -143,12 +143,9 @@ FRAPPE_SITE_NAME_HEADER=mysite
 
 If your site is named `example.com` and you access it via that domain, no need to set this (defaults to hostname).
 
-For multiple aliases on one frontend, use `overrides/compose.site-aliases.yaml`
-and set `SITE_ALIASES_FILE` to the absolute path of the
-[alias map](07-single-server-example.md#create-custom-domain-to-existing-site).
-Preserve the public hostname through every proxy. See
-[Upgrade Socket.IO deployments](../11-how-to/14-upgrade-realtime.md)
-for framework requirements and the migration from `BASE_SITE`.
+To map extra hostnames to existing sites, set `SITE_ALIASES_FILE` to the
+absolute path of the [alias map](07-single-server-example.md#create-custom-domain-to-existing-site)
+and include `overrides/compose.site-aliases.yaml`.
 
 ---
 
@@ -177,16 +174,6 @@ For configuration and upgrade steps, see
 
 ---
 
-## Websocket configuration
-
-Set `BACKEND` (default `backend:8000`) once in the Compose project
-environment for nginx, the configurator and websocket. Use a trusted
-internal host and a decimal port from 1 to 65535 without leading zeros.
-The configurator writes `webserver_host` and `webserver_port` to the shared
-bench configuration. After changing `BACKEND`, run
-`docker compose up -d frontend` with dependencies so Socket.IO reloads it.
-See [Upgrade Socket.IO deployments](../11-how-to/14-upgrade-realtime.md).
-
 ## Frontend Nginx Configuration (inside the frontend container)
 
 | Variable                         | Purpose                                                                              | Default                                | Allowed Values                                  |
@@ -198,6 +185,11 @@ See [Upgrade Socket.IO deployments](../11-how-to/14-upgrade-realtime.md).
 | `PROXY_READ_TIMEOUT`             | Upstream request timeout                                                             | `120s`                                 | Any nginx timeout value (e.g., `300s`, `5m`)    |
 | `CLIENT_MAX_BODY_SIZE`           | Maximum upload file size                                                             | `50m`                                  | Any nginx size value (e.g., `100m`, `1g`)       |
 | `NGINX_WORKER_SHUTDOWN_TIMEOUT`  | Max wait for open connections on graceful shutdown (`SIGQUIT`)                       | `8s`                                   | Any nginx time value; below `stop_grace_period` |
+
+In `compose.yaml`, `BACKEND` defaults to `backend:8000` for nginx, the
+configurator and websocket. Use a trusted internal host and a port from
+1 to 65535 without leading zeros. After changing it, run
+`docker compose up -d frontend` with dependencies to reload the settings.
 
 For the network trust model, see
 [Forwarded protocol and trust boundaries](../13-explanation/04-tls-ssl-approaches.md#forwarded-protocol-and-trust-boundaries).

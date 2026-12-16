@@ -32,11 +32,6 @@ frontend:
 
 ### Websocket
 
-Use an updated application image and keep its entrypoint. Run the
-configurator with the internal Gunicorn host and port before starting
-Socket.IO. Follow the [Socket.IO upgrade guide](../11-how-to/14-upgrade-realtime.md)
-before rolling out the frontend.
-
 ```yaml
 websocket:
   image: frappe/erpnext:${ERPNEXT_VERSION:?ERPNext version not set}
@@ -50,17 +45,16 @@ websocket:
 
 ### Configurator
 
-The `configurator` runs the inline script once with `bash -ec`. If a setting
-fails, Bash stops the script and returns an error so dependent services
-wait for a successful configuration. The image no longer includes `configure.py`.
-
-Example change:
+The configurator writes settings to the shared `sites` volume.
+`bash -ec` stops on the first error so dependent services wait for success.
 
 ```yaml
 # ... removed for brevity
 configurator:
   image: frappe/erpnext:${ERPNEXT_VERSION:?ERPNext version not set}
   restart: "no"
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
   entrypoint:
     - bash
     - -ec
@@ -98,6 +92,8 @@ create-site:
   depends_on:
     configurator:
       condition: service_completed_successfully
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
   entrypoint:
     - bash
     - -c

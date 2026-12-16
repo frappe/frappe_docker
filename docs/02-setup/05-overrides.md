@@ -2,12 +2,6 @@
 title: Overrides
 ---
 
-For custom domains, replace the old `BASE_SITE` host rewrite
-with an alias map. Add `compose.site-aliases.yaml` to the bench, set
-`SITE_ALIASES_FILE` and regenerate any separate `compose.custom-domain.yaml`
-projects. Follow the [custom domain setup](07-single-server-example.md#create-custom-domain-to-existing-site)
-before changing the frontend image.
-
 Overrides extend the base compose.yaml with additional services or modify existing behavior. Include them in your compose command using multiple -f flags.
 
 ```bash

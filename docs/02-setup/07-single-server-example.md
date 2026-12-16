@@ -30,10 +30,6 @@ This recipe assumes trusted peers on the bench, shared MariaDB, and shared
 Traefik networks. A Gunicorn IP allowlist alone does not isolate benches; see
 [proxy trust boundaries](../13-explanation/04-tls-ssl-approaches.md#forwarded-protocol-and-trust-boundaries).
 
-Before upgrading existing benches, [update the websocket network, rerun the configurator and
-verify backend resolution](../11-how-to/14-upgrade-realtime.md#deploy-and-verify).
-Do this before rolling out the new frontend.
-
 ### Install Docker
 
 Easiest way to install docker is to use the [convenience script](https://docs.docker.com/engine/install/ubuntu/#install-using-the-convenience-script).
@@ -260,29 +256,25 @@ docker compose --project-name erpnext-two exec backend \
 
 #### Create custom domain to existing site
 
-Keep the public hostname in the request and let the bench select the site.
-For example, to serve `custom-one.example.com` from `one.example.com`, create
-a file named `~/gitops/erpnext-one-aliases.conf` with one entry per alias.
+To serve `custom-one.example.com` from the existing site `one.example.com`,
+add this entry to `~/gitops/erpnext-one-aliases.conf`.
 
 ```nginx
 custom-one.example.com one.example.com;
 ```
 
-Set `SITE_ALIASES_FILE` in `erpnext-one.env` to the **absolute path** of this
-file. Include `-f overrides/compose.site-aliases.yaml` before `config` in the
-[first bench](#create-first-bench) command above. Regenerate and redeploy
-that bench with the updated image and multi-bench override. Recreate
-`frontend` after editing the map. Only administrators should edit this
-file because nginx includes it as configuration.
+Set `SITE_ALIASES_FILE` in `erpnext-one.env` to the file's absolute path.
+Add `-f overrides/compose.site-aliases.yaml` before `config` in the
+[first bench](#create-first-bench) command. Only administrators should
+edit the map because nginx includes it as configuration.
 
-To route the alias directly through the bench's Traefik router, add
-``|| Host(`custom-one.example.com`)`` to its `SITES_RULE` before regenerating.
-Keep all existing hostnames.
+Choose how to route the alias, then regenerate and deploy the bench.
+Recreate `frontend` after editing the map.
 
-Alternatively, use a separate Caddy project for the alias. In this case,
-leave the alias out of the bench's Traefik rule. Create
-`~/gitops/custom-one-example.env` with a unique router name, the public
-hostname and the existing bench's network name (its `ROUTER` value).
+- **Traefik** — Append ``|| Host(`custom-one.example.com`)`` to the bench's `SITES_RULE`.
+- **Traefik and Caddy** — Leave the alias out of the bench's rule and create
+  `~/gitops/custom-one-example.env` for the separate proxy. Use the bench's
+  `ROUTER` value for `BENCH_NETWORK`.
 
 ```dotenv
 ROUTER=custom-one-example
@@ -290,15 +282,9 @@ SITES_RULE=Host(`custom-one.example.com`)
 BENCH_NETWORK=erpnext-one
 ```
 
-When upgrading a custom-domain project, move each old `BASE_SITE`
-value to the right-hand side of the corresponding alias map entry. Regenerate
-and redeploy the proxy too, so Traefik stops replacing `Host` and Caddy uses
-the bench-specific frontend address. See [Upgrade Socket.IO deployments](../11-how-to/14-upgrade-realtime.md).
-
-For HTTPS, use both overrides below. For HTTP on a LAN, omit
-`compose.custom-domain-ssl.yaml`. The TLS override tells Caddy to forward
-the HTTPS scheme even though Traefik connects to Caddy over HTTP. Restrict
-access to Caddy to trusted callers.
+For Caddy, run the following commands. Omit `compose.custom-domain-ssl.yaml`
+for HTTP. The TLS override forwards the HTTPS scheme, so restrict access
+to Caddy to trusted callers.
 
 ```shell
 docker compose --project-name custom-one-example \

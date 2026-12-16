@@ -20,6 +20,8 @@ The usual Frappe Docker setup is assumed. [Create the Frappe sites](../04-operat
 
 - Public DNS points your domain(s) to the server
 - Ports 80 and 443 are reachable (HTTP-01 challenge)
+- Keep `resources/nginx-proxy/proxy.conf` on the Docker host. The generated
+  Compose file mounts it read-only to preserve the public hostname and port.
 
 ## Required environment variables
 
@@ -43,12 +45,6 @@ For example, to publish non-default ports, set
 HTTP_PUBLISH_PORT=8088
 HTTPS_PUBLISH_PORT=8443
 ```
-
-The HTTP-01 challenge still requires public access on port 80. The
-nginx-proxy override mounts `resources/nginx-proxy/proxy.conf` read-only
-to preserve the browser's hostname and port. Keep that file available
-on the Docker host. If you move a rendered Compose file to another host,
-check the bind mount path before deploying.
 
 ## Compose setup (HTTPS)
 

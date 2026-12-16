@@ -124,9 +124,6 @@ echo "CUSTOM_TAG=16.0.0" >> ~/gitops/erpnext.env
 
 ### Generate compose config
 
-Keep `resources/nginx-proxy/proxy.conf` on the Docker host. The generated
-file uses its absolute path to forward the browser's public port.
-
 Create the rendered compose file:
 
 ```shell
