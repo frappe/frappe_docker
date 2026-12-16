@@ -45,7 +45,7 @@ services:
       SOCKETIO_PORT: 9000
       BACKEND: ${BACKEND:-backend:8000}
     depends_on: {}
-    restart: on-failure
+    restart: on-failure:5
 
   backend:
     <<: *backend_defaults
