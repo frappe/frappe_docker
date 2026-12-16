@@ -32,11 +32,8 @@ frontend:
 
 ### Websocket
 
-Use an updated application image and keep its entrypoint. The standard
-Node command activates the private realtime configuration. If Gunicorn
-has a different internal address, set `BACKEND` on both the frontend and
-websocket services. Follow the [Socket.IO upgrade guide](../11-how-to/14-upgrade-realtime.md)
-before rolling out the frontend.
+Keep the image entrypoint so Socket.IO uses the internal Gunicorn address.
+Set `BACKEND` to the same value as on the frontend.
 
 ```yaml
 websocket:
@@ -53,18 +50,19 @@ websocket:
 
 ### Configurator
 
-For `configurator` service to act as run once configuration job, you need to pass `["bash", "-c"]` as container `entrypoint` and bash script inline to yaml. There is no `configure.py` in the container now.
-
-Example change:
+The configurator writes settings to the shared `sites` volume.
+`bash -ec` stops on the first error so dependent services wait for success.
 
 ```yaml
 # ... removed for brevity
 configurator:
   image: frappe/erpnext:${ERPNEXT_VERSION:?ERPNext version not set}
   restart: "no"
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
   entrypoint:
     - bash
-    - -c
+    - -ec
   command:
     - >
       bench set-config -g db_host $$DB_HOST;
@@ -94,6 +92,11 @@ Example change:
 create-site:
   image: frappe/erpnext:${ERPNEXT_VERSION:?ERPNext version not set}
   restart: "no"
+  depends_on:
+    configurator:
+      condition: service_completed_successfully
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
   entrypoint:
     - bash
     - -c
