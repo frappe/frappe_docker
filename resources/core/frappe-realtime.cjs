@@ -9,12 +9,24 @@ if (process.env.KUBERNETES_SERVICE_HOST && !process.env.BACKEND) {
   throw new Error("Set BACKEND to this release's Gunicorn Service and port");
 }
 const address = process.env.BACKEND ?? "backend:8000";
-if (!/^(?:[a-zA-Z0-9._-]+|\[[0-9a-fA-F:.]+\]):[0-9]+$/.test(address)) {
-  throw new Error("Socket.IO BACKEND must be a host:port");
+const match = /^(.*):([1-9]\d{0,4})$/.exec(address);
+if (!match || Number(match[2]) > 65535) {
+  throw new Error(
+    "Set BACKEND to a host and port from 1 to 65535 without leading zeros",
+  );
 }
+const host = match[1];
 const backend = new URL(`http://${address}`);
-if (backend.port === "0") {
-  throw new Error("Socket.IO BACKEND port must be positive");
+// URL validates bracketed IPv6. Reject numeric shorthands like 127.1 that
+// Node would silently turn into a different address than the configured one.
+if (!/^\[[a-f\d:.]+\]$/i.test(host)) {
+  const labels = host.replace(/\.$/, "").split(".");
+  if (
+    backend.hostname !== host.toLowerCase() ||
+    !labels.every((label) => /^\w(?:[\w-]{0,61}\w)?$/.test(label))
+  ) {
+    throw new Error("Set BACKEND to a valid internal hostname or IP and port");
+  }
 }
 
 // Node reads config.json and then sites/common_site_config.json below

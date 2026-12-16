@@ -68,7 +68,7 @@ def test_endpoints(url: str, callback: Any, frappe_site: str):
 
 
 @pytest.mark.skipif(
-    os.environ["FRAPPE_VERSION"][0:3] == "v12", reason="v12 doesn't have the asset"
+    os.getenv("FRAPPE_VERSION", "")[:3] == "v12", reason="v12 doesn't have the asset"
 )
 def test_assets_endpoint(frappe_site: str):
     check_url_content(
@@ -81,14 +81,23 @@ def test_assets_endpoint(frappe_site: str):
 @pytest.mark.parametrize(
     ("environment", "expected"),
     [
-        ([], "http://backend:8000/check"),
-        (
+        pytest.param([], "http://backend:8000/check", id="image-only"),
+        pytest.param(
             ["KUBERNETES_SERVICE_HOST=127.0.0.1", "BACKEND=accounts-gunicorn:8765"],
             "http://accounts-gunicorn:8765/check",
+            id="helm",
         ),
-        (["KUBERNETES_SERVICE_HOST=127.0.0.1"], None),
+        pytest.param(
+            ["KUBERNETES_SERVICE_HOST=127.0.0.1"], None, id="helm-missing-service"
+        ),
+        pytest.param(["BACKEND=[::1]:8000"], "http://[::1]:8000/check", id="ipv6"),
+        pytest.param(["BACKEND=web:80"], "http://web/check", id="http-default"),
+        pytest.param(["BACKEND=web:08000"], None, id="zero-padded-port"),
+        pytest.param(["BACKEND=web:0"], None, id="zero-port"),
+        pytest.param(["BACKEND=web:65536"], None, id="invalid-port"),
+        pytest.param(["BACKEND=127.1:8000"], None, id="ambiguous-ip"),
+        pytest.param(["BACKEND=bad-name-:8000"], None, id="invalid-host"),
     ],
-    ids=["image-only", "helm", "helm-missing-service"],
 )
 def test_realtime_image_entrypoint(
     compose: Compose, tmp_path: Path, environment, expected
