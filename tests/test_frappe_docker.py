@@ -132,6 +132,43 @@ console.log(get_url(socket, "/check"));
         assert compose.output(*args).splitlines()[-1] == expected
 
 
+@pytest.mark.parametrize("read_only", [False, True], ids=["writable", "read-only"])
+def test_realtime_bench_settings(compose: Compose, tmp_path: Path, read_only: bool):
+    # Frappe ignores empty shared values and applies environment overrides last.
+    bench = tmp_path / "bench"
+    (bench / "sites").mkdir(parents=True)
+    (bench / "config.json").write_text(
+        json.dumps({"redis_queue": "redis://queue:6379", "socketio_port": 9100})
+    )
+    (bench / "sites/common_site_config.json").write_text(
+        json.dumps(
+            {"redis_queue": "", "socketio_port": None, "redis_cache": "redis://old"}
+        )
+    )
+    probe = tmp_path / "socketio.js"
+    probe.write_text("""
+const assert = require("node:assert/strict");
+const conf = require("./node_utils").get_conf();
+assert.equal(conf.redis_queue, "redis://queue:6379");
+assert.equal(conf.socketio_port, 9100);
+assert.equal(conf.redis_cache, "redis://cache:6379");
+""")
+    websocket = {
+        "read_only": read_only,
+        "environment": {
+            "FRAPPE_BENCH_ROOT": "/tmp/bench",
+            "FRAPPE_REDIS_CACHE": "redis://cache:6379",
+        },
+        "volumes": [
+            f"{bench}:/tmp/bench:ro",
+            f"{probe}:/home/frappe/frappe-bench/apps/frappe/socketio.js:ro",
+        ],
+    }
+    override = tmp_path / "websocket.json"
+    override.write_text(json.dumps({"services": {"websocket": websocket}}))
+    compose("-f", str(override), "run", "--rm", "--no-deps", "-T", "websocket")
+
+
 @pytest.fixture(scope="class")
 def realtime_frontend(compose: Compose, frappe_site: str, tmp_path_factory):
     root = tmp_path_factory.mktemp("realtime")
