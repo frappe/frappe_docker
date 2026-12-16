@@ -7,15 +7,25 @@ import unittest
 from pathlib import Path
 
 
+def compose_services(recipe):
+    compose = ["docker", "compose", "--env-file", "example.env"]
+    rendered = subprocess.check_output(
+        [*compose, "-f", recipe, "config", "--format", "json"]
+    )
+    return json.loads(rendered)["services"]
+
+
 class ConfiguratorTests(unittest.TestCase):
+    def test_create_site_requires_successful_configuration(self):
+        create_site = compose_services("pwd.yml")["create-site"]
+        dependency = create_site["depends_on"]["configurator"]
+        self.assertEqual(dependency["condition"], "service_completed_successfully")
+        self.assertTrue(dependency.get("required", True))
+
     def test_failed_setting_stops_configuration(self):
         for recipe in ("compose.yaml", "pwd.yml"):
             with self.subTest(recipe=recipe), tempfile.TemporaryDirectory() as work:
-                compose = ["docker", "compose", "--env-file", "example.env"]
-                rendered = subprocess.check_output(
-                    [*compose, "-f", recipe, "config", "--format", "json"]
-                )
-                service = json.loads(rendered)["services"]["configurator"]
+                service = compose_services(recipe)["configurator"]
                 (Path(work) / "apps").mkdir()
                 (Path(work) / "sites").mkdir()
 

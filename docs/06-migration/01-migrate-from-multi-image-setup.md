@@ -95,6 +95,9 @@ Example change:
 create-site:
   image: frappe/erpnext:${ERPNEXT_VERSION:?ERPNext version not set}
   restart: "no"
+  depends_on:
+    configurator:
+      condition: service_completed_successfully
   entrypoint:
     - bash
     - -c

@@ -53,6 +53,9 @@ services:
     image: frappe/erpnext:v16.63.0
     networks:
       - frappe_network
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
     deploy:
       restart_policy:
         condition: none
