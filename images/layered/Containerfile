@@ -50,10 +50,15 @@ VOLUME [ \
 ]
 
 USER root
-# This entrypoint script link build assets of the image to the mounted sites volume at container initialization
+# Keep the frontend in sync with this checkout even when the base image is older.
+COPY resources/core/nginx/nginx-template.conf /templates/nginx/frappe.conf.template
+COPY --chmod=755 resources/core/nginx/nginx-entrypoint.sh /usr/local/bin/nginx-entrypoint.sh
+COPY resources/core/nginx/security_headers.conf /etc/nginx/snippets/security_headers.conf
+
 COPY resources/core/main-entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 755 /usr/local/bin/entrypoint.sh
 
+COPY resources/core/check-backend.js /usr/local/lib/check-backend.js
 COPY resources/core/start.sh /usr/local/bin/start.sh
 RUN chmod 755 /usr/local/bin/start.sh
 

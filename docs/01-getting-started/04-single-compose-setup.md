@@ -19,8 +19,8 @@ This setup is a very simple single compose file that does everything to start re
 
 ### Run once configuration
 
-- configurator, configures `common_site_config.json` to set db and redis hosts.
-- create-site, creates one site to serve as default site for the frappe-bench.
+- `configurator` writes database, Redis and realtime settings to `sites/common_site_config.json`.
+- `create-site` waits for `configurator` to finish successfully before creating the default site.
 
 ### Service dependencies
 

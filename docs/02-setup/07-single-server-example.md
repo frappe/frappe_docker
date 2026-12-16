@@ -256,49 +256,41 @@ docker compose --project-name erpnext-two exec backend \
 
 #### Create custom domain to existing site
 
-In case you need to point custom domain to existing site follow these steps.
-Also useful if custom domain is required for LAN based access.
+To serve `custom-one.example.com` from the existing site `one.example.com`,
+add this entry to `~/gitops/erpnext-one-aliases.conf`.
 
-This recipe adds a Caddy hop between Traefik and the frontend. Traefik reaches
-Caddy over HTTP. Preserving the original HTTPS indication across that hop
-requires Caddy to trust Traefik explicitly; the default Caddy configuration
-derives HTTP from its own incoming connection. Configuring Gunicorn's allowlist
-alone does not correct that existing limitation. Restrict Caddy's incoming
-callers before configuring that additional proxy trust.
-
-Create environment file
-
-```shell
-echo "ROUTER=custom-one-example" > ~/gitops/custom-one-example.env
-echo 'SITES_RULE=Host(`custom-one.example.com`)' >> ~/gitops/custom-one-example.env
-echo "BASE_SITE=one.example.com" >> ~/gitops/custom-one-example.env
-echo "BENCH_NETWORK=erpnext-one" >> ~/gitops/custom-one-example.env
+```nginx
+custom-one.example.com one.example.com;
 ```
 
-Note:
+Set `SITE_ALIASES_FILE` in `erpnext-one.env` to the file's absolute path.
+Add `-f overrides/compose.site-aliases.yaml` before `config` in the
+[first bench](#create-first-bench) command. Only administrators should
+edit the map because nginx includes it as configuration.
 
-- Change the file name from `custom-one-example.env` to a logical one.
-- Change `ROUTER` variable from `custom-one.example.com` to the one being added.
-- Change `SITES_RULE` variable to the one being added. You can add multiple sites with `Host(...) || Host(...)`.
-- Change `BASE_SITE` variable from `one.example.com` to the one which is being pointed to.
-- Change `BENCH_NETWORK` variable from `erpnext-one` to the one which was created with the bench.
+Choose how to route the alias, then regenerate and deploy the bench.
+Recreate `frontend` after editing the map.
 
-env file is generated at location mentioned in command.
+- **Traefik** — Append ``|| Host(`custom-one.example.com`)`` to the bench's `SITES_RULE`.
+- **Traefik and Caddy** — Leave the alias out of the bench's rule and create
+  `~/gitops/custom-one-example.env` for the separate proxy. Use the bench's
+  `ROUTER` value for `BENCH_NETWORK`.
 
-Generate yaml to reverse proxy:
+```dotenv
+ROUTER=custom-one-example
+SITES_RULE=Host(`custom-one.example.com`)
+BENCH_NETWORK=erpnext-one
+```
+
+For Caddy, run the following commands. Omit `compose.custom-domain-ssl.yaml`
+for HTTP. The TLS override forwards the HTTPS scheme, so restrict access
+to Caddy to trusted callers.
 
 ```shell
 docker compose --project-name custom-one-example \
   --env-file ~/gitops/custom-one-example.env \
   -f overrides/compose.custom-domain.yaml \
   -f overrides/compose.custom-domain-ssl.yaml config > ~/gitops/custom-one-example.yaml
-```
-
-For LAN setup do not override `compose.custom-domain-ssl.yaml`.
-
-Deploy `erpnext-two` containers:
-
-```shell
 docker compose --project-name custom-one-example -f ~/gitops/custom-one-example.yaml up -d
 ```
 

@@ -20,6 +20,8 @@ The usual Frappe Docker setup is assumed. [Create the Frappe sites](../04-operat
 
 - Public DNS points your domain(s) to the server
 - Ports 80 and 443 are reachable (HTTP-01 challenge)
+- Keep `resources/nginx-proxy/proxy.conf` on the Docker host. The generated
+  Compose file mounts it read-only to preserve the public hostname and port.
 
 ## Required environment variables
 
@@ -37,11 +39,11 @@ NGINX_PROXY_HOSTS=erp.your-domain.com,erp2.your-domain.com
 LETSENCRYPT_EMAIL=admin@example.com
 ```
 
-Optional (non-default ports):
+For example, to publish non-default ports, set
 
 ```bash
-HTTP_PUBLISH_PORT=80
-HTTPS_PUBLISH_PORT=443
+HTTP_PUBLISH_PORT=8088
+HTTPS_PUBLISH_PORT=8443
 ```
 
 ## Compose setup (HTTPS)

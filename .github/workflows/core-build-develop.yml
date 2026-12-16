@@ -19,6 +19,7 @@ on:
     paths:
       - images/production/**
       - overrides/**
+      - resources/nginx-proxy/**
       - tests/**
       - compose.yaml
       - docker-bake.hcl

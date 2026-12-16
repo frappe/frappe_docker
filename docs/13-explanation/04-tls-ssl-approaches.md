@@ -59,11 +59,12 @@ to one another. Both sets of peers must be trusted together, or access must be
 isolated or restricted at the relevant connection. A backend IP allowlist alone
 does not establish isolation between independent tenants.
 
-Each extra proxy hop introduces the same decision. For example, the custom-domain
-recipe places Caddy between Traefik and the frontend over HTTP. Caddy's default
-upstream handling derives HTTP from that connection; preserving the visitor's
-HTTPS indication requires explicit trust in Traefik and restricted incoming
-callers. Changing Gunicorn's allowlist cannot recover information lost earlier.
+The custom-domain recipe places Caddy between Traefik and the frontend over
+HTTP. The TLS override configures Caddy to set the upstream scheme to HTTPS
+for its TLS-only router. The HTTP recipe sets it to HTTP. Restrict access to
+these services because the scheme is fixed per route. Both preserve the
+public hostname so nginx can validate the realtime origin before routing to
+the mapped site.
 
 For configuration and upgrade steps, see
 [Configure forwarded HTTPS](../11-how-to/13-configure-forwarded-https.md).

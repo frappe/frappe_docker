@@ -22,26 +22,30 @@ services:
     platform: linux/amd64
     entrypoint:
       - bash
-      - -c
+      - -ec
     # add redis_socketio for backward compatibility
     command:
       - >
+        node /usr/local/lib/check-backend.js;
         ls -1 apps > sites/apps.txt;
-        bench set-config -g db_host $$DB_HOST;
-        bench set-config -gp db_port $$DB_PORT;
+        if [[ -n "$$DB_HOST" ]]; then bench set-config -g db_host "$$DB_HOST"; fi;
+        if [[ -n "$$DB_PORT" ]]; then bench set-config -gp db_port "$$DB_PORT"; fi;
         bench set-config -g redis_cache "redis://$$REDIS_CACHE";
         bench set-config -g redis_queue "redis://$$REDIS_QUEUE";
         bench set-config -g redis_socketio "redis://$$REDIS_QUEUE";
         bench set-config -gp socketio_port $$SOCKETIO_PORT;
         bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell;
+        bench set-config -g webserver_host "$${BACKEND%:*}";
+        bench set-config -gp webserver_port "$${BACKEND##*:}";
     environment:
       DB_HOST: ${DB_HOST:-}
       DB_PORT: ${DB_PORT:-}
       REDIS_CACHE: ${REDIS_CACHE:-}
       REDIS_QUEUE: ${REDIS_QUEUE:-}
       SOCKETIO_PORT: 9000
+      BACKEND: ${BACKEND:-backend:8000}
     depends_on: {}
-    restart: on-failure
+    restart: on-failure:5
 
   backend:
     <<: *backend_defaults
@@ -63,7 +67,7 @@ services:
     # Must exceed NGINX_WORKER_SHUTDOWN_TIMEOUT. Set explicitly: engine defaults vary.
     stop_grace_period: 10s
     environment:
-      BACKEND: backend:8000
+      BACKEND: ${BACKEND:-backend:8000}
       SOCKETIO: websocket:9000
       NGINX_LISTEN_PORT: ${NGINX_LISTEN_PORT:-8080}
       TRUST_UPSTREAM_FORWARDED_PROTO: ${TRUST_UPSTREAM_FORWARDED_PROTO:-off}
@@ -86,6 +90,9 @@ services:
     command:
       - node
       - /home/frappe/frappe-bench/apps/frappe/socketio.js
+    # Frappe caches the shared settings. Recreate this service when the target changes.
+    environment:
+      BACKEND: ${BACKEND:-backend:8000}
     volumes:
       - sites:/home/frappe/frappe-bench/sites
 
