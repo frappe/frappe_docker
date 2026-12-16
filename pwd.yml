@@ -27,7 +27,7 @@ services:
         condition: none
     entrypoint:
       - bash
-      - -c
+      - -ec
     command:
       - >
         ls -1 apps > sites/apps.txt;
@@ -37,7 +37,7 @@ services:
         bench set-config -g redis_queue "redis://$$REDIS_QUEUE";
         bench set-config -g redis_socketio "redis://$$REDIS_QUEUE";
         bench set-config -gp socketio_port $$SOCKETIO_PORT;
-        bench set-config -g webserver_host backend &&
+        bench set-config -g webserver_host backend;
         bench set-config -gp webserver_port 8000;
     environment:
       DB_HOST: db

@@ -50,7 +50,9 @@ websocket:
 
 ### Configurator
 
-For `configurator` service to act as run once configuration job, you need to pass `["bash", "-c"]` as container `entrypoint` and bash script inline to yaml. There is no `configure.py` in the container now.
+The `configurator` runs the inline script once with `bash -ec`. If a setting
+fails, Bash stops the script and returns an error so dependent services
+wait for a successful configuration. The image no longer includes `configure.py`.
 
 Example change:
 
@@ -61,7 +63,7 @@ configurator:
   restart: "no"
   entrypoint:
     - bash
-    - -c
+    - -ec
   command:
     - >
       bench set-config -g db_host $$DB_HOST;
@@ -69,7 +71,7 @@ configurator:
       bench set-config -g redis_cache "redis://$$REDIS_CACHE";
       bench set-config -g redis_queue "redis://$$REDIS_QUEUE";
       bench set-config -gp socketio_port $$SOCKETIO_PORT;
-      bench set-config -g webserver_host backend &&
+      bench set-config -g webserver_host backend;
       bench set-config -gp webserver_port 8000;
   environment:
     DB_HOST: db

@@ -22,20 +22,20 @@ services:
     platform: linux/amd64
     entrypoint:
       - bash
-      - -c
+      - -ec
     # add redis_socketio for backward compatibility
     command:
       - >
-        node /usr/local/lib/check-backend.js || exit 1;
+        node /usr/local/lib/check-backend.js;
         ls -1 apps > sites/apps.txt;
-        bench set-config -g db_host $$DB_HOST;
-        bench set-config -gp db_port $$DB_PORT;
+        if [[ -n "$$DB_HOST" ]]; then bench set-config -g db_host "$$DB_HOST"; fi;
+        if [[ -n "$$DB_PORT" ]]; then bench set-config -gp db_port "$$DB_PORT"; fi;
         bench set-config -g redis_cache "redis://$$REDIS_CACHE";
         bench set-config -g redis_queue "redis://$$REDIS_QUEUE";
         bench set-config -g redis_socketio "redis://$$REDIS_QUEUE";
         bench set-config -gp socketio_port $$SOCKETIO_PORT;
         bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell;
-        bench set-config -g webserver_host "$${BACKEND%:*}" &&
+        bench set-config -g webserver_host "$${BACKEND%:*}";
         bench set-config -gp webserver_port "$${BACKEND##*:}";
     environment:
       DB_HOST: ${DB_HOST:-}
