@@ -15,6 +15,7 @@ on:
       - .dockerignore
       - compose.yaml
       - overrides/**
+      - resources/nginx-proxy/**
       - tests/**
       - requirements-test.txt
       - .github/workflows/core-build-stable.yml

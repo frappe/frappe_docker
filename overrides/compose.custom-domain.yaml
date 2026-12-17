@@ -6,9 +6,13 @@ services:
       - caddy
       - reverse-proxy
       - --to
-      - frontend:${NGINX_LISTEN_PORT:-8080}
+      - ${BENCH_NETWORK?BENCH_NETWORK not set}-frontend:${NGINX_LISTEN_PORT:-8080}
       - --from
       - :2016
+      - --header-up
+      - "X-Forwarded-Proto: {env.PUBLIC_SCHEME}"
+    environment:
+      PUBLIC_SCHEME: http
     labels:
       - traefik.enable=true
       - traefik.docker.network=traefik-public
@@ -16,8 +20,6 @@ services:
       - traefik.http.routers.${ROUTER}.service=${ROUTER}
       - traefik.http.routers.${ROUTER}.entrypoints=http
       - traefik.http.routers.${ROUTER}.rule=${SITES_RULE?SITES_RULE not set}
-      - traefik.http.middlewares.${ROUTER}.headers.customrequestheaders.Host=${BASE_SITE?BASE_SITE not set}
-      - traefik.http.routers.${ROUTER}.middlewares=${ROUTER}
     networks:
       - traefik-public
       - bench-network

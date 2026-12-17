@@ -13,6 +13,12 @@ services:
     ports:
       - ${HTTP_PUBLISH_PORT:-80}:80
     volumes:
+      - type: bind
+        source: ./resources/nginx-proxy/proxy.conf
+        target: /etc/nginx/proxy.conf
+        read_only: true
+        bind:
+          create_host_path: false
       - nginx-proxy-certs:/etc/nginx/certs
       - nginx-proxy-html:/usr/share/nginx/html
       - nginx-proxy-vhost:/etc/nginx/vhost.d
