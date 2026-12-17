@@ -180,16 +180,16 @@ For configuration and upgrade steps, see
 | -------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------- | ----------------------------------------------- |
 | `NGINX_LISTEN_PORT`              | Sets the `listen` directive                                                          | `8080`                                 | `{port}`                                        |
 | `TRUST_UPSTREAM_FORWARDED_PROTO` | Preserve an upstream HTTPS indication instead of using Nginx's own connection scheme | `off`; proxy overrides default to `on` | `on` or `off`; does not validate the source IP  |
-| `BACKEND`                        | Backend service address and port                                                     | `0.0.0.0:8000`                         | `{host}:{port}`                                 |
+| `BACKEND`                        | Internal Gunicorn address for nginx and Socket.IO                                    | `backend:8000` in Compose              | `{host}:{port}`                                 |
 | `SOCKETIO`                       | Socket.IO service address and port                                                   | `0.0.0.0:9000`                         | `{host}:{port}`                                 |
 | `PROXY_READ_TIMEOUT`             | Upstream request timeout                                                             | `120s`                                 | Any nginx timeout value (e.g., `300s`, `5m`)    |
 | `CLIENT_MAX_BODY_SIZE`           | Maximum upload file size                                                             | `50m`                                  | Any nginx size value (e.g., `100m`, `1g`)       |
 | `NGINX_WORKER_SHUTDOWN_TIMEOUT`  | Max wait for open connections on graceful shutdown (`SIGQUIT`)                       | `8s`                                   | Any nginx time value; below `stop_grace_period` |
 
-The websocket service uses `BACKEND` for internal HTTP calls. It defaults
-to `backend:8000`. For a different Gunicorn address, set `BACKEND` in the
-environment of both `frontend` and `websocket` and recreate both services.
-Use a trusted internal host and a port from 1 to 65535 without leading zeros.
+Set `BACKEND` once in `.env` for both `frontend` and `websocket`. If it is
+unset or empty, Compose uses `backend:8000`. Use a trusted internal host
+and a port from 1 to 65535 without leading zeros. After changing it, run
+`docker compose up -d frontend` with dependencies to apply it to both services.
 
 For the network trust model, see
 [Forwarded protocol and trust boundaries](../13-explanation/04-tls-ssl-approaches.md#forwarded-protocol-and-trust-boundaries).

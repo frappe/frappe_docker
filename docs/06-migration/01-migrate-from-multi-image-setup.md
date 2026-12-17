@@ -23,7 +23,7 @@ frontend:
   command:
     - nginx-entrypoint.sh
   environment:
-    BACKEND: backend:8000
+    BACKEND: ${BACKEND:-backend:8000}
     SOCKETIO: websocket:9000
   volumes:
     - sites:/home/frappe/frappe-bench/sites
@@ -33,14 +33,14 @@ frontend:
 ### Websocket
 
 Keep the image entrypoint so Socket.IO uses the internal Gunicorn address.
-Set `BACKEND` to the same value as on the frontend.
+Set `BACKEND` once in `.env` to change the address for both services.
 
 ```yaml
 websocket:
   image: frappe/erpnext:${ERPNEXT_VERSION:?ERPNext version not set}
   command: ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
   environment:
-    BACKEND: backend:8000
+    BACKEND: ${BACKEND:-backend:8000}
   depends_on:
     configurator:
       condition: service_completed_successfully

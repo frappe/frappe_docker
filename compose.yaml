@@ -63,7 +63,7 @@ services:
     # Must exceed NGINX_WORKER_SHUTDOWN_TIMEOUT. Set explicitly: engine defaults vary.
     stop_grace_period: 10s
     environment:
-      BACKEND: backend:8000
+      BACKEND: ${BACKEND:-backend:8000}
       SOCKETIO: websocket:9000
       NGINX_LISTEN_PORT: ${NGINX_LISTEN_PORT:-8080}
       TRUST_UPSTREAM_FORWARDED_PROTO: ${TRUST_UPSTREAM_FORWARDED_PROTO:-off}
@@ -86,6 +86,8 @@ services:
     command:
       - node
       - /home/frappe/frappe-bench/apps/frappe/socketio.js
+    environment:
+      BACKEND: ${BACKEND:-backend:8000}
     volumes:
       - sites:/home/frappe/frappe-bench/sites
 

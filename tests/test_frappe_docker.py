@@ -78,6 +78,22 @@ def test_assets_endpoint(frappe_site: str):
     )
 
 
+@pytest.mark.parametrize("backend", [None, "", "accounts-gunicorn:8765"])
+def test_realtime_backend_config(tmp_path: Path, monkeypatch, backend):
+    monkeypatch.delenv("BACKEND", raising=False)
+    env_file = tmp_path / ".env"
+    settings = "ERPNEXT_VERSION=version-15\n"
+    if backend is not None:
+        settings += f"BACKEND={backend}\n"
+    env_file.write_text(settings)
+    compose = Compose("realtime-config-test", str(env_file), files=("compose.yaml",))
+    services = json.loads(compose.output("config", "--format", "json"))["services"]
+    for service in ("frontend", "websocket"):
+        assert services[service]["environment"]["BACKEND"] == (
+            backend or "backend:8000"
+        )
+
+
 @pytest.mark.parametrize(
     ("environment", "expected"),
     [
@@ -111,7 +127,14 @@ const { get_url } = require("./realtime/utils");
 const socket = { request: { headers: { origin: "https://portal.example.test" } } };
 console.log(get_url(socket, "/check"));
 """)
+    # Older Compose files and Helm do not supply the new Compose default.
+    override = tmp_path / "image-only.yaml"
+    override.write_text(
+        "services:\n  websocket:\n    environment:\n      BACKEND: !reset null\n"
+    )
     args = [
+        "-f",
+        str(override),
         "run",
         "--rm",
         "--no-deps",
