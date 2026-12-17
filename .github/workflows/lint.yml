@@ -8,6 +8,9 @@ on:
     branches:
       - version-15
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
