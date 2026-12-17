@@ -1,8 +1,8 @@
-import { defineConfig, UserConfig } from "vitepress";
-import { withSidebar } from "vitepress-sidebar";
+import { defineConfig } from "vitepress";
+import { sidebar } from "./sidebar.mts";
 
 // https://vitepress.dev/reference/site-config
-const vitePressOptions: UserConfig = {
+export default defineConfig({
   title: "Frappe Docker Docs",
   description: "Frappe in a Container",
   base: "/frappe_docker/",
@@ -31,15 +31,24 @@ const vitePressOptions: UserConfig = {
       provider: "local",
     },
   },
-};
-
-const vitePressSidebarOptions = {
-  documentRootPath: ".",
-  useTitleFromFrontmatter: true,
-  useFolderTitleFromIndexFile: true,
-  useFolderLinkFromIndexFile: true,
-};
-
-export default defineConfig(
-  withSidebar(vitePressOptions, vitePressSidebarOptions),
-);
+  vite: {
+    plugins: [
+      {
+        name: "docs-sidebar",
+        // The content loader needs VitePress to finish resolving the site first.
+        async configResolved({ vitepress }) {
+          if (vitepress) vitepress.site.themeConfig.sidebar = await sidebar();
+        },
+        async hotUpdate({ file, type, server }) {
+          if (
+            this.environment.name === "client" &&
+            type !== "update" &&
+            file.endsWith(".md")
+          ) {
+            await server.restart();
+          }
+        },
+      },
+    ],
+  },
+});

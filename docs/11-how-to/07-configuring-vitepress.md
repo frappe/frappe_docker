@@ -41,5 +41,5 @@ pnpm run docs:dev
 2. VitePress uses `index.md` files to do some special things. For example the home page is configured using the `docs/index.md` file. Checkout the file for more details.
 3. VitePress uses 'file based routing', meaning the URL paths mimics the directory and file structure inside the `docs/` directory.
 4. VitePress specific config is `docs/.vitepress/config.mts`.
-5. To auto populate the sidebar, a plugin called 'VitePress Sidebar' is used. The `config.mts` also include config for this plugin. More details can be found in the [documentation page](https://vitepress-sidebar.cdget.com/guide/getting-started).
-6. Each subfolder has an `index.md` file. This is used to specify the group heading of the pages in the sidebar.
+5. `docs/.vitepress/sidebar.mts` uses [VitePress content loading](https://vitepress.dev/guide/data-loading#createcontentloader) to build the sidebar from Markdown pages in the docs root and numbered folders. Each page's YAML `title` supplies the link text. Numeric filename prefixes set the order.
+6. Each section needs an `index.md` page. Its title and link form the section heading. The sidebar refreshes when you add or remove a page. Restart the development server after editing a sidebar title.
