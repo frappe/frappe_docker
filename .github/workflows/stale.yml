@@ -5,6 +5,11 @@ on:
     # Every day at 12:00 pm
     - cron: 0 0 * * *
 
+permissions:
+  actions: write # actions/stale resets its progress cache between runs
+  issues: write
+  pull-requests: write
+
 jobs:
   stale:
     runs-on: ubuntu-latest
