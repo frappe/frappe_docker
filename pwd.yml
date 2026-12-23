@@ -1,15 +1,17 @@
+x-bench: &bench
+  image: frappe/erpnext:v16.64.0
+  networks: [frappe_network]
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
+    - logs:/home/frappe/frappe-bench/logs
+    - flow-server-data:/home/frappe/frappe-bench/flow-server
+
 services:
   backend:
-    image: frappe/erpnext:v16.64.0
-    networks:
-      - frappe_network
+    <<: *bench
     deploy:
       restart_policy:
         condition: on-failure
-    volumes:
-      - sites:/home/frappe/frappe-bench/sites
-      - logs:/home/frappe/frappe-bench/logs
-      - flow-server-data:/home/frappe/frappe-bench/flow-server
     environment:
       DB_HOST: db
       DB_PORT: "3306"
@@ -20,9 +22,7 @@ services:
         condition: service_completed_successfully
 
   configurator:
-    image: frappe/erpnext:v16.64.0
-    networks:
-      - frappe_network
+    <<: *bench
     deploy:
       restart_policy:
         condition: none
@@ -48,25 +48,15 @@ services:
       REDIS_CACHE: redis-cache:6379
       REDIS_QUEUE: redis-queue:6379
       SOCKETIO_PORT: "9000"
-    volumes:
-      - sites:/home/frappe/frappe-bench/sites
-      - logs:/home/frappe/frappe-bench/logs
-      - flow-server-data:/home/frappe/frappe-bench/flow-server
 
   create-site:
-    image: frappe/erpnext:v16.64.0
-    networks:
-      - frappe_network
+    <<: *bench
     depends_on:
       configurator:
         condition: service_completed_successfully
     deploy:
       restart_policy:
         condition: none
-    volumes:
-      - sites:/home/frappe/frappe-bench/sites
-      - logs:/home/frappe/frappe-bench/logs
-      - flow-server-data:/home/frappe/frappe-bench/flow-server
     entrypoint:
       - bash
       - -c
@@ -119,9 +109,7 @@ services:
       - db-data:/var/lib/mysql
 
   frontend:
-    image: frappe/erpnext:v16.64.0
-    networks:
-      - frappe_network
+    <<: *bench
     depends_on:
       - websocket
       - backend
@@ -148,9 +136,7 @@ services:
       - "8080:8080"
 
   queue-long:
-    image: frappe/erpnext:v16.64.0
-    networks:
-      - frappe_network
+    <<: *bench
     deploy:
       restart_policy:
         condition: on-failure
@@ -159,10 +145,6 @@ services:
       - worker
       - --queue
       - long,default,short
-    volumes:
-      - sites:/home/frappe/frappe-bench/sites
-      - logs:/home/frappe/frappe-bench/logs
-      - flow-server-data:/home/frappe/frappe-bench/flow-server
     environment:
       FRAPPE_REDIS_CACHE: redis://redis-cache:6379
       FRAPPE_REDIS_QUEUE: redis://redis-queue:6379
@@ -171,9 +153,7 @@ services:
         condition: service_completed_successfully
 
   queue-short:
-    image: frappe/erpnext:v16.64.0
-    networks:
-      - frappe_network
+    <<: *bench
     deploy:
       restart_policy:
         condition: on-failure
@@ -182,10 +162,6 @@ services:
       - worker
       - --queue
       - short,default
-    volumes:
-      - sites:/home/frappe/frappe-bench/sites
-      - logs:/home/frappe/frappe-bench/logs
-      - flow-server-data:/home/frappe/frappe-bench/flow-server
     environment:
       FRAPPE_REDIS_CACHE: redis://redis-cache:6379
       FRAPPE_REDIS_QUEUE: redis://redis-queue:6379
@@ -212,27 +188,19 @@ services:
         condition: on-failure
 
   scheduler:
-    image: frappe/erpnext:v16.64.0
-    networks:
-      - frappe_network
+    <<: *bench
     deploy:
       restart_policy:
         condition: on-failure
     command:
       - bench
       - schedule
-    volumes:
-      - sites:/home/frappe/frappe-bench/sites
-      - logs:/home/frappe/frappe-bench/logs
-      - flow-server-data:/home/frappe/frappe-bench/flow-server
     depends_on:
       configurator:
         condition: service_completed_successfully
 
   websocket:
-    image: frappe/erpnext:v16.64.0
-    networks:
-      - frappe_network
+    <<: *bench
     deploy:
       restart_policy:
         condition: on-failure
@@ -250,17 +218,11 @@ services:
         condition: service_completed_successfully
 
   flow-server:
-    image: frappe/erpnext:v16.64.0
-    networks:
-      - frappe_network
+    <<: *bench
     deploy:
       restart_policy:
         condition: on-failure
     command: bench flow-server serve
-    volumes:
-      - sites:/home/frappe/frappe-bench/sites
-      - logs:/home/frappe/frappe-bench/logs
-      - flow-server-data:/home/frappe/frappe-bench/flow-server
     depends_on:
       configurator:
         condition: service_completed_successfully
