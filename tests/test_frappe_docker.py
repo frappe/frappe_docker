@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from tests import realtime
+from tests import flow, realtime
 from tests.conftest import S3ServiceResult
 from tests.utils import (
     Compose,
@@ -59,21 +59,27 @@ def assets_cb(text: str):
         return text[:200]
 
 
+@pytest.fixture
+def proxy_address(compose: Compose) -> str:
+    # The ERPNext setup replaces the stack and gets a new loopback port.
+    return compose.output("port", "proxy", "80").strip()
+
+
 @pytest.mark.parametrize(
     ("url", "callback"), (("/", index_cb), ("/api/method/ping", api_cb))
 )
-def test_endpoints(url: str, callback: Any, frappe_site: str):
+def test_endpoints(url: str, callback: Any, frappe_site: str, proxy_address: str):
     check_url_content(
-        url=f"http://127.0.0.1{url}", callback=callback, site_name=frappe_site
+        url=f"http://{proxy_address}{url}", callback=callback, site_name=frappe_site
     )
 
 
 @pytest.mark.skipif(
     os.getenv("FRAPPE_VERSION", "")[:3] == "v12", reason="v12 doesn't have the asset"
 )
-def test_assets_endpoint(frappe_site: str):
+def test_assets_endpoint(frappe_site: str, proxy_address: str):
     check_url_content(
-        url=f"http://127.0.0.1/assets/frappe/images/frappe-framework-logo.svg",
+        url=f"http://{proxy_address}/assets/frappe/images/frappe-framework-logo.svg",
         callback=assets_cb,
         site_name=frappe_site,
     )
@@ -302,29 +308,67 @@ assert url == "https://portal.example.test/app", url
         )
 
 
-def test_backend_change(compose: Compose, frappe_site: str, monkeypatch):
+def test_flow_server_health_and_restart(compose: Compose):
+    flow.wait_until_ready(compose)
+    compose("restart", "flow-server")
+    for service in ("backend", "queue-short", "queue-long"):
+        flow.wait_until_ready(compose, service)
+
+
+def test_flow_multi_bench_network(compose: Compose, monkeypatch):
+    monkeypatch.setenv("ROUTER", "flow-test")
+    config = compose.output(
+        "-f", "overrides/compose.multi-bench.yaml", "config", "--format", "json"
+    )
+    services = json.loads(config)["services"]
+    assert set(services["flow-server"]["networks"]) == {"bench-network"}
+
+
+def test_backend_change(
+    compose: Compose,
+    frappe_site: str,
+    proxy_address: str,
+    python_path: str,
+    monkeypatch,
+):
     # Use a second Gunicorn container so the old callback cannot still succeed.
     target = f"{compose.project_name}-alternate"
-    address = compose.output("port", "proxy", "80").strip()
-    previous = compose.output("ps", "-q", "websocket").strip()
     compose("run", "-d", "--rm", "--no-deps", "--name", target, "backend")
     try:
         with monkeypatch.context() as environment:
             environment.setenv("BACKEND", f"{target}:8000")
-            compose("up", "-d", "frontend")
-            current = compose.output("ps", "-q", "websocket").strip()
-            assert previous and current and previous != current
+            compose("up", "-d", "frontend", "flow-server")
             compose("stop", "backend")
-            wait_for_frontend(f"http://{address}", frappe_site)
-            cookie = realtime.login(address, frappe_site)
-            realtime.check_polling(compose, address, frappe_site, frappe_site, cookie)
+            wait_for_frontend(f"http://{proxy_address}", frappe_site)
+            cookie = realtime.login(proxy_address, frappe_site)
+            realtime.check_polling(
+                compose, proxy_address, frappe_site, frappe_site, cookie
+            )
+            flow.check_message(compose, proxy_address, frappe_site, cookie, python_path)
     finally:
         subprocess.run(["docker", "rm", "-f", target], check=True)
-        compose("up", "-d", "frontend")
-        wait_for_frontend(f"http://{address}", frappe_site)
+        compose("up", "-d", "frontend", "flow-server")
+        wait_for_frontend(f"http://{proxy_address}", frappe_site)
 
 
-def test_files_reachable(frappe_site: str, tmp_path: Path, compose: Compose):
+def test_redis_queue_change(
+    compose: Compose, frappe_site: str, proxy_address: str, python_path: str
+):
+    try:
+        compose("-f", "tests/compose.redis-switch.yaml", "up", "-d")
+        # A stale publisher and subscriber could still agree on the old queue.
+        compose("stop", "redis-queue")
+        wait_for_frontend(f"http://{proxy_address}", frappe_site)
+        cookie = realtime.login(proxy_address, frappe_site)
+        flow.check_message(compose, proxy_address, frappe_site, cookie, python_path)
+    finally:
+        compose("up", "-d", "--remove-orphans")
+        wait_for_frontend(f"http://{proxy_address}", frappe_site)
+
+
+def test_files_reachable(
+    frappe_site: str, tmp_path: Path, compose: Compose, proxy_address: str
+):
     content = "lalala\n"
     file_path = tmp_path / "testfile.svg.txt"
 
@@ -338,7 +382,7 @@ def test_files_reachable(frappe_site: str, tmp_path: Path, compose: Compose):
     )
 
     with wait_for_url(
-        url=f"http://127.0.0.1/files/{file_path.name}",
+        url=f"http://{proxy_address}/files/{file_path.name}",
         site_name=frappe_site,
     ) as response:
         assert response.read().decode() == content
@@ -347,7 +391,11 @@ def test_files_reachable(frappe_site: str, tmp_path: Path, compose: Compose):
 
 @pytest.mark.parametrize("extension", ("html", "HTML", "SvG", "SVGZ", "XHTML", "SHTML"))
 def test_public_attachment_security_headers(
-    extension: str, frappe_site: str, tmp_path: Path, compose: Compose
+    extension: str,
+    frappe_site: str,
+    tmp_path: Path,
+    compose: Compose,
+    proxy_address: str,
 ):
     file_path = tmp_path / f"testfile.{extension}"
     file_path.write_text("Frappe Docker public attachment test fixture\n")
@@ -359,7 +407,7 @@ def test_public_attachment_security_headers(
     )
 
     response = wait_for_url(
-        url=f"http://127.0.0.1/files/{file_path.name}",
+        url=f"http://{proxy_address}/files/{file_path.name}",
         site_name=frappe_site,
     )
 
@@ -580,9 +628,13 @@ class TestErpnext:
             ("/assets/erpnext/js/setup_wizard.js", assets_cb),
         ),
     )
-    def test_endpoints(self, url: str, callback: Any, erpnext_site: str):
+    def test_endpoints(
+        self, url: str, callback: Any, erpnext_site: str, proxy_address: str
+    ):
         check_url_content(
-            url=f"http://127.0.0.1{url}", callback=callback, site_name=erpnext_site
+            url=f"http://{proxy_address}{url}",
+            callback=callback,
+            site_name=erpnext_site,
         )
 
 

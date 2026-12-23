@@ -100,6 +100,7 @@ def frappe_setup(env_file: str, tmp_path_factory: pytest.TempPathFactory):
                 "redis-cache",
                 "redis-queue",
                 "backend",
+                "flow-server",
                 "frontend",
                 "nginx-proxy",
             )

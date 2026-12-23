@@ -2,15 +2,16 @@
 
 import asyncio
 import json
+from contextlib import contextmanager
 from http.client import HTTPConnection, HTTPMessage
 from http.cookies import SimpleCookie
-from typing import Dict, Optional, Tuple
+from typing import Dict, Iterator, Optional, Tuple
 from urllib.parse import urlencode
 
 import pytest
 from websockets.asyncio.client import connect as async_connect
 from websockets.exceptions import InvalidStatus
-from websockets.sync.client import connect
+from websockets.sync.client import ClientConnection, connect
 
 from tests.utils import Compose, local_tls_context
 
@@ -104,6 +105,18 @@ def _frontend_websocket(address: str, host: str, origin: str, headers: Dict[str,
     )
 
 
+@contextmanager
+def socketio_session(
+    address: str, host: str, site: str, *, origin: str, headers: Dict[str, str]
+) -> Iterator[ClientConnection]:
+    with _frontend_websocket(address, host, origin, headers) as ws:
+        assert ws.recv(timeout=10).startswith("0")
+        packet = f"40/{site},"
+        ws.send(packet)
+        assert ws.recv(timeout=10).startswith(packet)
+        yield ws
+
+
 def check_websocket(
     compose: Compose,
     address: str,
@@ -113,11 +126,9 @@ def check_websocket(
     forwarded_proto: str,
 ) -> None:
     headers = {"Cookie": cookie, "X-Forwarded-Proto": forwarded_proto}
-    with _frontend_websocket(address, host, f"https://{host}", headers) as ws:
-        assert ws.recv(timeout=10).startswith("0")
-        packet = f"40/{site},"
-        ws.send(packet)
-        assert ws.recv(timeout=10).startswith(packet)
+    with socketio_session(
+        address, host, site, origin=f"https://{host}", headers=headers
+    ) as ws:
         expected = publish_user_event(compose, site)
         assert ws.recv(timeout=10) == expected
 

@@ -40,15 +40,13 @@ curl -fsSL https://get.docker.com | bash
 
 Note: The documentation assumes Ubuntu LTS server is used. Use any distribution as long as the docker convenience script works. If the convenience script doesn't work, you'll need to install docker manually.
 
-### Install Compose V2
+### Check Docker Compose
 
-Refer [original documentation](https://docs.docker.com/compose/cli-command/#install-on-linux) for updated version.
+Use Docker Compose v2.17.0 or later for the configurator restart dependencies.
+If needed, [install or update the Compose plugin](https://docs.docker.com/compose/install/linux/).
 
 ```shell
-DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}
-mkdir -p $DOCKER_CONFIG/cli-plugins
-curl -SL https://github.com/docker/compose/releases/download/v2.2.3/docker-compose-linux-x86_64 -o $DOCKER_CONFIG/cli-plugins/docker-compose
-chmod +x $DOCKER_CONFIG/cli-plugins/docker-compose
+docker compose version
 ```
 
 ### Prepare
