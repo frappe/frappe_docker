@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import subprocess
@@ -212,6 +213,13 @@ def realtime_frontend(compose: Compose, frappe_site: str, tmp_path_factory):
             compose("up", "-d", "--no-deps", "frontend")
 
 
+@pytest.fixture(scope="class", params=["site", "alias:8443"])
+def realtime_session(request, realtime_frontend, frappe_site: str):
+    address, alias = realtime_frontend
+    host = frappe_site if request.param == "site" else f"{alias}:8443"
+    return address, host, realtime.login(address, host)
+
+
 class TestRealtime:
     def test_public_link(self, compose: Compose, frappe_site: str, python_path: str):
         # OAuth redirects use request.url. Exercise links generated outside a request too.
@@ -233,17 +241,26 @@ assert url == "https://portal.example.test/app", url
             frappe_site,
         )
 
-    def test_authentication(
-        self, realtime_frontend, compose: Compose, frappe_site: str
-    ):
+    def test_alias_oauth_return_url(self, realtime_frontend):
         address, alias = realtime_frontend
         assert_oauth_return_url(
             f"http://{address}", alias, "https", {"X-Forwarded-Proto": "https"}
         )
-        for host in (frappe_site, f"{alias}:8443"):
-            cookie = realtime.login(address, host)
-            realtime.check_polling(compose, address, host, frappe_site, cookie)
-            realtime.check_websocket(compose, address, host, frappe_site, cookie)
+
+    def test_polling_authentication(
+        self, realtime_session, compose: Compose, frappe_site: str
+    ):
+        address, host, cookie = realtime_session
+        realtime.check_polling(compose, address, host, frappe_site, cookie)
+
+    @pytest.mark.parametrize("forwarded_proto", ["https", "wss"])
+    def test_websocket_authentication(
+        self, realtime_session, compose: Compose, frappe_site: str, forwarded_proto: str
+    ):
+        address, host, cookie = realtime_session
+        realtime.check_websocket(
+            compose, address, host, frappe_site, cookie, forwarded_proto
+        )
 
     @pytest.mark.parametrize(
         ("host", "origin", "scheme"),
@@ -261,9 +278,8 @@ assert url == "https://portal.example.test/app", url
         _, opening = realtime.request(address, host, realtime.POLLING, headers=headers)
         assert opening.startswith("0")
 
-    @pytest.mark.parametrize(
-        "origin",
-        [
+    @pytest.fixture(
+        params=[
             "null",
             "https://sibling.example.test",
             "http://{host}",
@@ -273,12 +289,23 @@ assert url == "https://portal.example.test/app", url
             "https://{host}/path",
         ],
     )
-    def test_rejects_foreign_origin(self, realtime_frontend, origin):
+    def foreign_origin(self, request, realtime_frontend):
+        _, host = realtime_frontend
+        return request.param.format(host=host)
+
+    def test_polling_rejects_foreign_origin(self, realtime_frontend, foreign_origin):
         address, host = realtime_frontend
-        headers = {"Origin": origin.format(host=host), "X-Forwarded-Proto": "https"}
+        headers = {"Origin": foreign_origin, "X-Forwarded-Proto": "https"}
         realtime.request(address, host, realtime.POLLING, headers=headers, status=403)
-        headers.update({"Connection": "Upgrade", "Upgrade": "websocket"})
-        realtime.request(address, host, realtime.WEBSOCKET, headers=headers, status=403)
+
+    @pytest.mark.parametrize("forwarded_proto", ["https", "wss"])
+    def test_websocket_rejects_foreign_origin(
+        self, realtime_frontend, foreign_origin, forwarded_proto: str
+    ):
+        address, host = realtime_frontend
+        realtime.assert_websocket_rejected(
+            address, host, foreign_origin, forwarded_proto
+        )
 
 
 def test_flow_server_health_and_restart(compose: Compose):
@@ -424,8 +451,8 @@ def test_push_backup(
     compose.exec(*restic_args, "backend", "restic", "check", "--read-data")
 
 
-@pytest.fixture
-def proxy_frontend(compose: Compose, frappe_site: str, tmp_path: Path, request):
+@pytest.fixture(scope="class")
+def proxy_frontend(compose: Compose, frappe_site: str, tmp_path_factory, request):
     mode, allowed_ips = request.param
     config = {
         "services": {
@@ -435,7 +462,7 @@ def proxy_frontend(compose: Compose, frappe_site: str, tmp_path: Path, request):
             },
         }
     }
-    override = tmp_path / "proxy-headers.json"
+    override = tmp_path_factory.mktemp("proxy") / "proxy-headers.json"
     override.write_text(json.dumps(config))
     try:
         compose(
@@ -462,25 +489,13 @@ def proxy_frontend(compose: Compose, frappe_site: str, tmp_path: Path, request):
         address = compose.output(
             "-f", str(override), "port", "frontend", "8080"
         ).strip()
-        url = f"http://{address}"
-        wait_for_frontend(url, frappe_site)
-        yield url
+        wait_for_frontend(f"http://{address}", frappe_site)
+        yield address
     finally:
         compose("up", "-d", "--no-deps", "--force-recreate", "backend", "frontend")
 
 
-@pytest.mark.parametrize(
-    ("proxy_frontend", "https_scheme"),
-    [
-        (("off", "*"), "http"),
-        (("on", "*"), "https"),
-        (("on", "127.0.0.1,::1"), "http"),
-        (("on", "frontend"), "https"),
-    ],
-    indirect=["proxy_frontend"],
-    ids=["direct", "wildcard", "loopback-only", "explicit-frontend-ip"],
-)
-def test_proxy_headers(proxy_frontend: str, https_scheme: str, frappe_site: str):
+def assert_proxy_headers(address: str, frappe_site: str, https_scheme: str):
     for headers, scheme in (
         ({"X-Forwarded-Proto": "https"}, https_scheme),
         ({"X-Forwarded-Proto": "http"}, "http"),
@@ -495,7 +510,34 @@ def test_proxy_headers(proxy_frontend: str, https_scheme: str, frappe_site: str)
             https_scheme,
         ),
     ):
-        assert_oauth_return_url(proxy_frontend, frappe_site, scheme, headers)
+        assert_oauth_return_url(f"http://{address}", frappe_site, scheme, headers)
+
+
+@pytest.mark.parametrize(
+    "proxy_frontend", [("off", "*")], indirect=True, ids=["direct"]
+)
+class TestDirectFrontend:
+    def test_proxy_headers(self, proxy_frontend: str, frappe_site: str):
+        assert_proxy_headers(proxy_frontend, frappe_site, "http")
+
+    def test_untrusted_wss(self, proxy_frontend: str, frappe_site: str):
+        realtime.assert_websocket_rejected(
+            proxy_frontend, frappe_site, f"https://{frappe_site}", "wss"
+        )
+
+
+@pytest.mark.parametrize(
+    ("proxy_frontend", "https_scheme"),
+    [
+        (("on", "*"), "https"),
+        (("on", "127.0.0.1,::1"), "http"),
+        (("on", "frontend"), "https"),
+    ],
+    indirect=["proxy_frontend"],
+    ids=["wildcard", "loopback-only", "explicit-frontend-ip"],
+)
+def test_proxy_headers(proxy_frontend: str, https_scheme: str, frappe_site: str):
+    assert_proxy_headers(proxy_frontend, frappe_site, https_scheme)
 
 
 def test_invalid_proxy_mode(compose: Compose):
@@ -571,6 +613,7 @@ def test_https(frappe_site: str, compose: Compose):
     url = f"https://{address}"
     check_url_content(url=url, callback=index_cb, site_name=frappe_site)
     assert_oauth_return_url(url, frappe_site, "https")
+    asyncio.run(realtime.check_wss(address, frappe_site))
 
 
 @pytest.mark.usefixtures("erpnext_setup")

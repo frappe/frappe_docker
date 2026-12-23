@@ -61,7 +61,9 @@ def check_message(
     session = compose.output(
         "exec", "-T", "queue-short", python_path, "/tmp/_create_flow_session.py", site
     ).strip()
-    with realtime.websocket(address, site, site, cookie) as ws:
+    with realtime.socketio_session(
+        address, site, site, origin=f"http://{site}", headers={"Cookie": cookie}
+    ) as ws:
         # Wait for the subscription acknowledgement before starting the fast mock turn.
         ws.send(f"42/{site},1" + json.dumps(["flow:subscribe", session]))
         ack = ws.recv(timeout=10)
