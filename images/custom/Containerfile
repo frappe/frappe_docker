@@ -79,9 +79,25 @@ RUN useradd -u 1000 -g 0 -d /home/frappe -ms /bin/bash frappe \
         && rm "$downloaded_file"; \
     fi \
     # Chromium
+    # --no-install-recommends skips the shared libraries the headless shell links
+    # against, so Frappe's Chromium PDF generator fails to start with
+    # "libatk-bridge-2.0.so.0: cannot open shared object file".
+    # Package names carry the t64 suffix only on trixie and later.
     && if [ "$INSTALL_CHROMIUM" != "false" ]; then \
-        DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
-        chromium-headless-shell; \
+        . /etc/os-release \
+        && if [ "$VERSION_CODENAME" = "trixie" ]; then \
+            CHROMIUM_RUNTIME_LIBS="libatk-bridge2.0-0t64 libatspi2.0-0t64 libcups2t64 libasound2t64"; \
+        else \
+            CHROMIUM_RUNTIME_LIBS="libatk-bridge2.0-0 libatspi2.0-0 libcups2 libasound2"; \
+        fi \
+        && DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
+        chromium-headless-shell \
+        libgbm1 \
+        libxkbcommon0 \
+        libxcomposite1 \
+        libxdamage1 \
+        libxrandr2 \
+        $CHROMIUM_RUNTIME_LIBS; \
     fi \
     # Clean up
     && rm -rf /var/lib/apt/lists/* \
