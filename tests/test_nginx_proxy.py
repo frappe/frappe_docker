@@ -2,7 +2,6 @@
 
 import json
 import os
-import ssl
 import subprocess
 from http.cookies import SimpleCookie
 from urllib.error import HTTPError
@@ -15,6 +14,7 @@ from tests.realtime import POLLING
 from tests.utils import (
     Compose,
     assert_oauth_return_url,
+    local_tls_context,
     wait_for_frontend,
     wait_for_url,
 )
@@ -139,15 +139,12 @@ def frappe_setup(env_file: str, tmp_path_factory: pytest.TempPathFactory):
 
 
 def assert_login_cookie(base_url: str, forwarded_proto: str):
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
     request = Request(
         f"{base_url}/api/method/login",
         data=urlencode({"usr": "Administrator", "pwd": "admin"}).encode(),
         headers={"Host": SITE, "X-Forwarded-Proto": forwarded_proto},
     )
-    with urlopen(request, context=context, timeout=10) as response:
+    with urlopen(request, context=local_tls_context(), timeout=10) as response:
         assert response.status == 200
         assert json.load(response)["message"] == "Logged In"
         cookies = SimpleCookie()
@@ -173,15 +170,12 @@ def assert_realtime_published_port(base_url: str):
         assert json.loads(opening[1:])["sid"]
 
     # Dropping the public port from Origin must still be rejected immediately.
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
     request = Request(
         base_url + POLLING,
         headers={"Host": authority, "Origin": f"{url.scheme}://{SITE}"},
     )
     with pytest.raises(HTTPError) as rejected:
-        urlopen(request, context=context, timeout=10)
+        urlopen(request, context=local_tls_context(), timeout=10)
     with rejected.value as response:
         assert response.code == 403
 
@@ -192,7 +186,7 @@ def test_public_http_ignores_client_protocol(frappe_setup):
     url = "http://" + compose.output("port", "nginx-proxy", "80").strip()
     wait_for_frontend(url, SITE)
     assert_realtime_published_port(url)
-    for value in ("http", "https", "unknown"):
+    for value in ("http", "https", "wss", "unknown"):
         assert_oauth_return_url(
             url,
             SITE,
@@ -225,7 +219,7 @@ def test_public_https_ignores_client_protocol(frappe_setup):
     url = f"https://{address}"
     wait_for_frontend(url, SITE)
     assert_realtime_published_port(url)
-    for value in ("http", "https", "unknown"):
+    for value in ("http", "https", "wss", "unknown"):
         assert_oauth_return_url(
             url,
             SITE,
