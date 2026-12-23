@@ -1,7 +1,6 @@
 import json
 import os
 import subprocess
-import time
 from pathlib import Path
 from typing import Any
 
@@ -276,25 +275,76 @@ assert url == "https://portal.example.test/app", url
         realtime.request(address, host, realtime.WEBSOCKET, headers=headers, status=403)
 
 
+def wait_for_flow(compose: Compose, service: str = "backend"):
+    # A stale socket can remain on the volume while the daemon restarts.
+    response = compose.output(
+        "exec",
+        "-T",
+        service,
+        "curl",
+        "-fsS",
+        "--max-time",
+        "5",
+        "--retry",
+        "60",
+        "--retry-delay",
+        "1",
+        "--retry-all-errors",
+        "--retry-max-time",
+        "60",
+        "--unix-socket",
+        "/home/frappe/frappe-bench/flow-server/flow.sock",
+        "http://localhost/healthz",
+    )
+    assert json.loads(response)["ok"] is True
+
+
+def test_flow_server_health_and_restart(compose: Compose):
+    wait_for_flow(compose)
+    compose("restart", "flow-server")
+    for service in ("backend", "queue-short", "queue-long"):
+        wait_for_flow(compose, service)
+
+
+def test_flow_multi_bench_network(compose: Compose, monkeypatch):
+    monkeypatch.setenv("ROUTER", "flow-test")
+    config = compose.output(
+        "-f", "overrides/compose.multi-bench.yaml", "config", "--format", "json"
+    )
+    services = json.loads(config)["services"]
+    assert set(services["flow-server"]["networks"]) == {"bench-network"}
+
+
 def test_backend_change(compose: Compose, frappe_site: str, monkeypatch):
     # Use a second Gunicorn container so the old callback cannot still succeed.
     target = f"{compose.project_name}-alternate"
     address = compose.output("port", "proxy", "80").strip()
-    previous = compose.output("ps", "-q", "websocket").strip()
+    previous = {
+        service: compose.output("ps", "-q", service).strip()
+        for service in ("websocket", "flow-server")
+    }
     compose("run", "-d", "--rm", "--no-deps", "--name", target, "backend")
     try:
         with monkeypatch.context() as environment:
             environment.setenv("BACKEND", f"{target}:8000")
-            compose("up", "-d", "frontend")
-            current = compose.output("ps", "-q", "websocket").strip()
-            assert previous and current and previous != current
+            compose("up", "-d", "frontend", "flow-server")
+            for service, old_id in previous.items():
+                current = compose.output("ps", "-q", service).strip()
+                assert old_id and current and old_id != current, service
+            wait_for_flow(compose)
+            settings = json.loads(
+                compose.output(
+                    "exec", "-T", "backend", "cat", "sites/common_site_config.json"
+                )
+            )
+            assert settings["flow_server_url"] == f"http://{target}:8000"
             compose("stop", "backend")
             wait_for_frontend(f"http://{address}", frappe_site)
             cookie = realtime.login(address, frappe_site)
             realtime.check_polling(compose, address, frappe_site, frappe_site, cookie)
     finally:
         subprocess.run(["docker", "rm", "-f", target], check=True)
-        compose("up", "-d", "frontend")
+        compose("up", "-d", "frontend", "flow-server")
         wait_for_frontend(f"http://{address}", frappe_site)
 
 
@@ -617,33 +667,3 @@ def test_arbitrary_uid_execution(compose: Compose):
         "nginx",
         "-t",
     )
-
-
-def test_flow_server_health_and_restart(compose: Compose):
-    try:
-        compose.bench("flow-server", "--help")
-    except subprocess.CalledProcessError:
-        pytest.skip("Flow server is not supported in this Frappe version")
-
-    socket_path = "/home/frappe/frappe-bench/flow-server/flow.sock"
-
-    def _wait_for_health(timeout: int = 30):
-        start = time.time()
-        while time.time() - start < timeout:
-            try:
-                compose.exec(
-                    "backend",
-                    "curl",
-                    "-sSf",
-                    "--unix-socket",
-                    socket_path,
-                    "http://localhost/healthz",
-                )
-                return
-            except subprocess.CalledProcessError:
-                time.sleep(1)
-        raise RuntimeError("Flow server health check failed on /healthz")
-
-    _wait_for_health()
-    compose("restart", "flow-server")
-    _wait_for_health()

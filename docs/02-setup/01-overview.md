@@ -29,6 +29,10 @@ These images include everything needed to run all processes required by the Frap
 
 Once images are built, containers are orchestrated using a [compose file](https://docs.docker.com/compose/compose-file/). The main compose.yaml provides core services, networking, and volumes for any Frappe setup.
 
+The v16 Compose files require Frappe Framework v16.60.0 or later for Flow.
+When upgrading, pull the updated images even if the ERPNext tag is the same.
+For custom or layered builds, rebuild with the current recipes and base images.
+
 ## 🛠️ Services
 
 | Service          | Role            | Purpose                                                                                                                                                                                                          |
@@ -39,6 +43,16 @@ Once images are built, containers are orchestrated using a [compose file](https:
 | **websocket**    | Real-time       | Node server that runs [Socket.IO](https://socket.io)                                                                                                                                                             |
 | **queue-\_**     | Background Jobs | Python servers that run job queues using [rq](https://python-rq.org)                                                                                                                                             |
 | **scheduler**    | Task Automation | Python server that runs tasks on schedule using [schedule](https://schedule.readthedocs.io/en/stable/)                                                                                                           |
+| **flow-server**  | Flow agents     | Runs agents for all sites on the bench and sends results to the [internal backend](04-env-variables.md#frontend-nginx-configuration-inside-the-frontend-container).                                              |
+
+To check that the backend can reach Flow, run the following with your usual Compose files.
+
+```sh
+docker compose exec backend curl -fsS --unix-socket flow-server/flow.sock http://localhost/healthz
+```
+
+Expect `{"ok":true}`. For live chat updates behind a proxy that terminates TLS,
+follow the [forwarded HTTPS guide](../11-how-to/13-configure-forwarded-https.md).
 
 ## 🧩 Overrides
 

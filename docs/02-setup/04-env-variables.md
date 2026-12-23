@@ -18,12 +18,12 @@ Then edit `.env` and set variables according to your needs.
 
 ## Required Variables
 
-| Variable          | Purpose                                          | Example                          | Notes                                                            |
-| ----------------- | ------------------------------------------------ | -------------------------------- | ---------------------------------------------------------------- |
-| `FRAPPE_PATH`     | Frappe framework path                            | https://github.com/frappe/frappe |                                                                  |
-| `FRAPPE_BRANCH`   | Frappe Branch                                    | `version-15`                     | See [Frappe releases](https://github.com/frappe/frappe/releases) |
-| `ERPNEXT_VERSION` | ERPNext release version                          | `v15.67.0`                       | Required although its never used                                 |
-| `DB_PASSWORD`     | Password for database root (MariaDB or Postgres) | `secure_password_123`            | Not needed if using `DB_PASSWORD_SECRETS_FILE`                   |
+| Variable          | Purpose                                          | Example                          | Notes                                          |
+| ----------------- | ------------------------------------------------ | -------------------------------- | ---------------------------------------------- |
+| `FRAPPE_PATH`     | Frappe framework path                            | https://github.com/frappe/frappe |                                                |
+| `FRAPPE_BRANCH`   | Frappe branch or tag for custom builds           | `version-16`                     | Flow requires Frappe v16.60.0 or later on v16  |
+| `ERPNEXT_VERSION` | ERPNext image tag                                | `v16.64.0`                       | Used by Compose unless `CUSTOM_TAG` is set     |
+| `DB_PASSWORD`     | Password for database root (MariaDB or Postgres) | `secure_password_123`            | Not needed if using `DB_PASSWORD_SECRETS_FILE` |
 
 ---
 
@@ -186,10 +186,14 @@ For configuration and upgrade steps, see
 | `CLIENT_MAX_BODY_SIZE`           | Maximum upload file size                                                             | `50m`                                  | Any nginx size value (e.g., `100m`, `1g`)       |
 | `NGINX_WORKER_SHUTDOWN_TIMEOUT`  | Max wait for open connections on graceful shutdown (`SIGQUIT`)                       | `8s`                                   | Any nginx time value; below `stop_grace_period` |
 
-In `compose.yaml`, `BACKEND` defaults to `backend:8000` for nginx, the
-configurator and websocket. Use a trusted internal host and a port from
-1 to 65535 without leading zeros. After changing it, run
-`docker compose up -d frontend` with dependencies to reload the settings.
+In `compose.yaml`, `BACKEND` defaults to `backend:8000`. The configurator uses
+this address for Socket.IO session checks and Flow callbacks. Use a trusted
+internal host and a port from 1 to 65535 without leading zeros.
+
+After changing `BACKEND`, run `docker compose up -d frontend flow-server` with
+your usual Compose files. This reruns the configurator and recreates the
+services that read the callback address at startup. Regenerate any saved
+Compose configuration first.
 
 For the network trust model, see
 [Forwarded protocol and trust boundaries](../13-explanation/04-tls-ssl-approaches.md#forwarded-protocol-and-trust-boundaries).

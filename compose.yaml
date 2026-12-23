@@ -39,7 +39,7 @@ services:
         bench set-config -g webserver_host "$${BACKEND%:*}";
         bench set-config -gp webserver_port "$${BACKEND##*:}";
         bench set-config -g flow_server_manager supervisor;
-        bench set-config -g flow_server_url "http://backend:8000";
+        bench set-config -g flow_server_url "http://$$BACKEND";
     environment:
       DB_HOST: ${DB_HOST:-}
       DB_PORT: ${DB_PORT:-}
@@ -117,24 +117,10 @@ services:
   flow-server:
     <<: *backend_defaults
     platform: linux/amd64
-    command:
-      - bash
-      - -c
-      - >
-        if output=$$(bench flow-server --help 2>&1); then
-          exec bench flow-server serve;
-        elif echo "$$output" | grep -vEi "no such command.*flow-server" | grep -vEi "^[[:space:]]*(Usage:.*|Try .*--help.*)?$$" | grep -q .; then
-          echo "$$output" >&2;
-          exit 1;
-        elif echo "$$output" | grep -iqE "no such command.*flow-server"; then
-          echo "Flow server is not supported in this Frappe version";
-          sleep infinity;
-        else
-          echo "$$output" >&2;
-          exit 1;
-        fi
+    command: bench flow-server serve
+    # Flow reads its allowed callback host at startup. Recreate it when BACKEND changes.
     environment:
-      FLOW_SERVER_MANAGER: supervisor
+      BACKEND: ${BACKEND:-backend:8000}
 
 # ERPNext requires local assets access (Frappe does not)
 volumes:

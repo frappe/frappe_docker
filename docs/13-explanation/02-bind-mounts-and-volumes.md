@@ -10,6 +10,12 @@ Frappe Docker uses mounts for production data and editable development files. Do
 
 The base `compose.yaml` shares the named `sites` volume between application services. Database overrides add `db-data`, and the Redis override adds `redis-queue-data` for the queue. These hold deployment state independently of the application image. See [What persists](01-container-immutability.md#what-persists) for the boundary between this state and immutable application contents.
 
+The `flow-server-data` volume shares the Unix socket at
+`/home/frappe/frappe-bench/flow-server/flow.sock` and the daemon's PID file.
+Run the Flow server and its clients on the same host with the same user ID
+so they can use the socket. Each site's Flow sessions live under
+`sites/<site>/private/flow` on the `sites` volume.
+
 By default, Docker manages these named volumes. The `compose.bind-mount-sites.yaml`, `compose.bind-mount-db-data.yaml`, and `compose.bind-mount-redis-queue.yaml` overrides retain the same volume names but use the local driver's bind options to place their contents in host directories. This changes where data is stored without changing the services' mount paths.
 
 Choose those overrides when you need to manage data at a particular host location. Their directories must already exist and be writable by the corresponding container user. The [Compose overrides reference](../02-setup/05-overrides.md) lists the required location variables and compatible database and Redis overrides.
