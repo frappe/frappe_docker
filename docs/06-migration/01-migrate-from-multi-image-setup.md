@@ -32,34 +32,32 @@ frontend:
 
 ### Websocket
 
-For `websocket` service to act as socketio backend, you need to pass `["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]` as container `command`
-
-Example change:
-
 ```yaml
-# ... removed for brevity
 websocket:
   image: frappe/erpnext:${ERPNEXT_VERSION:?ERPNext version not set}
-  command:
-    - node
-    - /home/frappe/frappe-bench/apps/frappe/socketio.js
-# ... removed for brevity
+  command: ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
+  depends_on:
+    configurator:
+      condition: service_completed_successfully
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
 ```
 
 ### Configurator
 
-For `configurator` service to act as run once configuration job, you need to pass `["bash", "-c"]` as container `entrypoint` and bash script inline to yaml. There is no `configure.py` in the container now.
-
-Example change:
+The configurator writes settings to the shared `sites` volume.
+`bash -ec` stops on the first error so dependent services wait for success.
 
 ```yaml
 # ... removed for brevity
 configurator:
   image: frappe/erpnext:${ERPNEXT_VERSION:?ERPNext version not set}
   restart: "no"
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
   entrypoint:
     - bash
-    - -c
+    - -ec
   command:
     - >
       bench set-config -g db_host $$DB_HOST;
@@ -67,6 +65,8 @@ configurator:
       bench set-config -g redis_cache "redis://$$REDIS_CACHE";
       bench set-config -g redis_queue "redis://$$REDIS_QUEUE";
       bench set-config -gp socketio_port $$SOCKETIO_PORT;
+      bench set-config -g webserver_host backend;
+      bench set-config -gp webserver_port 8000;
   environment:
     DB_HOST: db
     DB_PORT: "3306"
@@ -89,6 +89,11 @@ Example change:
 create-site:
   image: frappe/erpnext:${ERPNEXT_VERSION:?ERPNext version not set}
   restart: "no"
+  depends_on:
+    configurator:
+      condition: service_completed_successfully
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
   entrypoint:
     - bash
     - -c

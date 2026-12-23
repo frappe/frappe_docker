@@ -3,8 +3,10 @@ services:
     environment:
       TRUST_UPSTREAM_FORWARDED_PROTO: ${TRUST_UPSTREAM_FORWARDED_PROTO:-on}
     networks:
-      - traefik-public
-      - bench-network
+      traefik-public: {}
+      bench-network:
+        aliases:
+          - ${ROUTER?ROUTER not set}-frontend
     labels:
       - traefik.enable=true
       - traefik.docker.network=traefik-public
@@ -21,9 +23,9 @@ services:
       - mariadb-network
       - bench-network
   websocket:
+    # Resolve backend only on this bench, even when other benches share MariaDB.
     networks:
       - bench-network
-      - mariadb-network
   scheduler:
     networks:
       - bench-network

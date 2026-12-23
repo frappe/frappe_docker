@@ -1,6 +1,7 @@
 services:
   cron:
     image: mcuadros/ofelia:latest
+    restart: unless-stopped
     depends_on:
       - scheduler
     command: daemon --docker

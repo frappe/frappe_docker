@@ -62,11 +62,13 @@ def download_report(repository: str, artifact_id: int, api=github_api) -> dict:
     return report
 
 
-def trusted_run(run: dict, repository: str, workflow: str, current_run: int) -> bool:
+def trusted_run(
+    run: dict, repository: str, workflow: str, current_run: int, *, branch: str = "main"
+) -> bool:
     return (
         run["id"] < current_run
         and run["conclusion"] == "success"
-        and run["head_branch"] == "main"
+        and run["head_branch"] == branch
         and (run.get("head_repository") or {}).get("full_name") == repository
         and run["event"] in TRUSTED_EVENTS
         and run["path"] == workflow
@@ -335,10 +337,12 @@ def check(args) -> tuple[list[str], list[str]]:
         )
     }
     if args.repo == "erpnext":
-        for name in ("build", "erpnext"):
-            images[name] = measure_image(
-                args.registry, name, inputs["erpnext_version"], args.arch
-            )
+        images["build"] = measure_image(
+            args.registry, "build", inputs["frappe_version"], args.arch
+        )
+        images["erpnext"] = measure_image(
+            args.registry, "erpnext", inputs["erpnext_version"], args.arch
+        )
     report = {
         "schema_version": 1,
         "repo": args.repo,

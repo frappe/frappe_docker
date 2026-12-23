@@ -63,7 +63,8 @@ the baseline for the corresponding automated builds.
 Baseline candidates are reports from earlier workflow runs. A candidate must meet
 all these conditions:
 
-- The entire workflow run completed successfully on `main`.
+- The entire workflow run completed successfully on the branch that owns the
+  release line (`version-15` for v15, `main` for v16 and develop).
 - The run belongs to the same repository and uses the same calling workflow.
 - The event is `push`, `repository_dispatch`, `schedule`, or `workflow_dispatch`.
 - Reports for both architectures exist and have not expired.
@@ -74,24 +75,23 @@ measurements. Lookup examines up to 500 recent baseline artifacts and selects by
 workflow run ID, so an older run finishing late does not replace a newer successful
 baseline.
 
-Successful image builds triggered by relevant pushes to `main`, upstream releases,
-and the existing develop schedule make new reports eligible automatically.
-Pushes that do not trigger image builds need no new measurements. Generated
-measurements are not committed to Git, and no manual baseline update is required.
+Successful image builds triggered by relevant branch pushes, upstream releases,
+and scheduled builds make new reports eligible automatically. GitHub Actions
+stores the measurements as artifacts and updates the baseline automatically.
 
 ### Initial rollout and expiration
 
 Reports are retained for 90 days. When no eligible retained baseline exists, CI
-reports sizes without a numerical comparison. The next successful `main` build
-supplies a baseline automatically.
+reports sizes without a numerical comparison. The next successful build on the
+release branch supplies a baseline automatically.
 
 API and download failures fail the check rather than silently discarding an
 existing baseline.
 
 ## Version selection
 
-PR builds use the Frappe and ERPNext tags recorded in the selected baseline. Main
-and release builds continue resolving the latest application versions.
+PR builds use the Frappe and ERPNext tags recorded in the selected baseline.
+Builds on `main` and `version-15` resolve the latest application versions.
 
 When recorded build inputs change, the summary shows the previous and current
 values; growth limits still apply. Moving `develop` refs, mutable base images, and
@@ -102,10 +102,10 @@ unpinned dependencies can affect sizes even when the recorded inputs match.
 Once measurements have been collected, the workflow uploads `report.json`,
 including when the size check or a later step fails.
 
-| Run type | Artifact name                                                           |
-| -------- | ----------------------------------------------------------------------- |
-| Main     | `image-sizes-<repo>-<release-line>-<architecture>`                      |
-| PR       | `image-sizes-pr-<repo>-<release-line>-<architecture>-attempt-<attempt>` |
+| Run type     | Artifact name                                                           |
+| ------------ | ----------------------------------------------------------------------- |
+| Branch build | `image-sizes-<repo>-<release-line>-<architecture>`                      |
+| Pull request | `image-sizes-pr-<repo>-<release-line>-<architecture>-attempt-<attempt>` |
 
 For the existing core matrix, `<repo>` is `erpnext`. Each report records its source
 commit and workflow run, architecture, application and build versions, image
@@ -116,13 +116,13 @@ changes, layer counts, results, and the ten largest layers per image with their
 build instructions. Failed runs retain their reports for review but cannot become
 baselines.
 
-For pull requests, GitHub Actions posts a build report when a Stable build
-finishes. The report shows the Docker Bake step duration and compressed
-sizes by release line and architecture alongside the same successful `main`
-baseline used in the Actions size summary. Each row also shows the outcome of
-the full build-and-test job. The comment links to the baseline
-run and shows absolute and percentage changes in time and size when the
-measurements are available. An orange circle marks an increase, and a green
+GitHub Actions posts a build report when a Stable build finishes on a pull
+request targeting `main` or `version-15`. The report shows Docker Bake duration
+and compressed sizes for the target branch’s release line and architectures.
+It uses the same successful branch baseline as the Actions size summary. Each
+row also shows the outcome of the full build-and-test job. The comment links to
+the baseline run and shows absolute and percentage changes in time and size when
+the measurements are available. An orange circle marks an increase, and a green
 circle marks a decrease.
 New Stable runs update the existing comment, including
 when the build fails after collecting measurements. If an artifact download

@@ -143,6 +143,10 @@ FRAPPE_SITE_NAME_HEADER=mysite
 
 If your site is named `example.com` and you access it via that domain, no need to set this (defaults to hostname).
 
+To map extra hostnames to existing sites, set `SITE_ALIASES_FILE` to the
+absolute path of the [alias map](07-single-server-example.md#create-custom-domain-to-existing-site)
+and include `overrides/compose.site-aliases.yaml`.
+
 ---
 
 ## Image Configuration
@@ -151,7 +155,7 @@ If your site is named `example.com` and you access it via that domain, no need t
 | ---------------- | ------------------------------ | --------------------- | ------------------------------------------------------- |
 | `CUSTOM_IMAGE`   | Custom Docker image repository | Frappe official image | Leave empty to use default                              |
 | `CUSTOM_TAG`     | Custom Docker image tag        | Latest stable         | Corresponds to `FRAPPE_VERSION`                         |
-| `PULL_POLICY`    | Image pull behavior            | `always`              | Options: `always`, `never`, `if-not-present`            |
+| `PULL_POLICY`    | Image pull behavior            | `always`              | Options: `always`, `never`, `missing`, `if_not_present` |
 | `RESTART_POLICY` | Container restart behavior     | `unless-stopped`      | Options: `no`, `always`, `unless-stopped`, `on-failure` |
 
 ---
@@ -172,14 +176,20 @@ For configuration and upgrade steps, see
 
 ## Frontend Nginx Configuration (inside the frontend container)
 
-| Variable                         | Purpose                                                                              | Default                                | Allowed Values                                 |
-| -------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------- | ---------------------------------------------- |
-| `NGINX_LISTEN_PORT`              | Sets the `listen` directive                                                          | `8080`                                 | `{port}`                                       |
-| `TRUST_UPSTREAM_FORWARDED_PROTO` | Preserve an upstream HTTPS indication instead of using Nginx's own connection scheme | `off`; proxy overrides default to `on` | `on` or `off`; does not validate the source IP |
-| `BACKEND`                        | Backend service address and port                                                     | `0.0.0.0:8000`                         | `{host}:{port}`                                |
-| `SOCKETIO`                       | Socket.IO service address and port                                                   | `0.0.0.0:9000`                         | `{host}:{port}`                                |
-| `PROXY_READ_TIMEOUT`             | Upstream request timeout                                                             | `120s`                                 | Any nginx timeout value (e.g., `300s`, `5m`)   |
-| `CLIENT_MAX_BODY_SIZE`           | Maximum upload file size                                                             | `50m`                                  | Any nginx size value (e.g., `100m`, `1g`)      |
+| Variable                         | Purpose                                                                              | Default                                | Allowed Values                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------- | ----------------------------------------------- |
+| `NGINX_LISTEN_PORT`              | Sets the `listen` directive                                                          | `8080`                                 | `{port}`                                        |
+| `TRUST_UPSTREAM_FORWARDED_PROTO` | Preserve an upstream HTTPS indication instead of using Nginx's own connection scheme | `off`; proxy overrides default to `on` | `on` or `off`; does not validate the source IP  |
+| `BACKEND`                        | Backend service address and port                                                     | `0.0.0.0:8000`                         | `{host}:{port}`                                 |
+| `SOCKETIO`                       | Socket.IO service address and port                                                   | `0.0.0.0:9000`                         | `{host}:{port}`                                 |
+| `PROXY_READ_TIMEOUT`             | Upstream request timeout                                                             | `120s`                                 | Any nginx timeout value (e.g., `300s`, `5m`)    |
+| `CLIENT_MAX_BODY_SIZE`           | Maximum upload file size                                                             | `50m`                                  | Any nginx size value (e.g., `100m`, `1g`)       |
+| `NGINX_WORKER_SHUTDOWN_TIMEOUT`  | Max wait for open connections on graceful shutdown (`SIGQUIT`)                       | `8s`                                   | Any nginx time value; below `stop_grace_period` |
+
+In `compose.yaml`, `BACKEND` defaults to `backend:8000` for nginx, the
+configurator and websocket. Use a trusted internal host and a port from
+1 to 65535 without leading zeros. After changing it, run
+`docker compose up -d frontend` with dependencies to reload the settings.
 
 For the network trust model, see
 [Forwarded protocol and trust boundaries](../13-explanation/04-tls-ssl-approaches.md#forwarded-protocol-and-trust-boundaries).
@@ -201,3 +211,13 @@ Use these variables when running behind a reverse proxy or load balancer:
 | Variable        | Purpose                         | Default                    | Allowed Values   |
 | --------------- | ------------------------------- | -------------------------- | ---------------- |
 | `MIGRATE_SITES` | Switch auto migration on or off | `true` - auto migration on | `true` , `false` |
+
+---
+
+## Backup Service
+
+Only with `compose.backup-cron.yaml`.
+
+| Variable            | Purpose                                                  | Default     | Notes                                                                                                                                                                                                                                                                                         |
+| ------------------- | -------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BACKUP_CRONSTRING` | Schedule for `bench --site all backup`, in ofelia format | `@every 6h` | `@every 6h`, `@daily`, `@hourly`, or a cron expression. On Ofelia `v0.3.x` (current `latest`), raw cron expressions need 6 fields, seconds first, e.g. `0 0 3 * * *`. On Ofelia `v0.4+`, 5-field expressions like `0 3 * * *` are also accepted. Backups stay in `sites`; copy them off-host. |

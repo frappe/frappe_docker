@@ -1,6 +1,6 @@
 services:
   backend:
-    image: frappe/erpnext:v16.60.0
+    image: frappe/erpnext:v16.64.0
     networks:
       - frappe_network
     deploy:
@@ -20,7 +20,7 @@ services:
         condition: service_completed_successfully
 
   configurator:
-    image: frappe/erpnext:v16.60.0
+    image: frappe/erpnext:v16.64.0
     networks:
       - frappe_network
     deploy:
@@ -28,7 +28,7 @@ services:
         condition: none
     entrypoint:
       - bash
-      - -c
+      - -ec
     command:
       - >
         ls -1 apps > sites/apps.txt;
@@ -38,6 +38,8 @@ services:
         bench set-config -g redis_queue "redis://$$REDIS_QUEUE";
         bench set-config -g redis_socketio "redis://$$REDIS_QUEUE";
         bench set-config -gp socketio_port $$SOCKETIO_PORT;
+        bench set-config -g webserver_host backend;
+        bench set-config -gp webserver_port 8000;
         bench set-config -g flow_server_manager supervisor;
         bench set-config -g flow_server_url "http://backend:8000";
     environment:
@@ -52,9 +54,12 @@ services:
       - flow-server-data:/home/frappe/frappe-bench/flow-server
 
   create-site:
-    image: frappe/erpnext:v16.60.0
+    image: frappe/erpnext:v16.64.0
     networks:
       - frappe_network
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
     deploy:
       restart_policy:
         condition: none
@@ -114,7 +119,7 @@ services:
       - db-data:/var/lib/mysql
 
   frontend:
-    image: frappe/erpnext:v16.60.0
+    image: frappe/erpnext:v16.64.0
     networks:
       - frappe_network
     depends_on:
@@ -125,6 +130,8 @@ services:
         condition: on-failure
     command:
       - nginx-entrypoint.sh
+    stop_signal: SIGQUIT
+    stop_grace_period: 10s
     environment:
       BACKEND: backend:8000
       FRAPPE_SITE_NAME_HEADER: frontend
@@ -141,7 +148,7 @@ services:
       - "8080:8080"
 
   queue-long:
-    image: frappe/erpnext:v16.60.0
+    image: frappe/erpnext:v16.64.0
     networks:
       - frappe_network
     deploy:
@@ -164,7 +171,7 @@ services:
         condition: service_completed_successfully
 
   queue-short:
-    image: frappe/erpnext:v16.60.0
+    image: frappe/erpnext:v16.64.0
     networks:
       - frappe_network
     deploy:
@@ -205,7 +212,7 @@ services:
         condition: on-failure
 
   scheduler:
-    image: frappe/erpnext:v16.60.0
+    image: frappe/erpnext:v16.64.0
     networks:
       - frappe_network
     deploy:
@@ -223,7 +230,7 @@ services:
         condition: service_completed_successfully
 
   websocket:
-    image: frappe/erpnext:v16.60.0
+    image: frappe/erpnext:v16.64.0
     networks:
       - frappe_network
     deploy:
@@ -243,7 +250,7 @@ services:
         condition: service_completed_successfully
 
   flow-server:
-    image: frappe/erpnext:v16.60.0
+    image: frappe/erpnext:v16.64.0
     networks:
       - frappe_network
     deploy:
