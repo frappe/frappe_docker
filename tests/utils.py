@@ -99,6 +99,14 @@ def wait_for_frontend(base_url: str, site_name: str) -> None:
     ).close()
 
 
+def local_tls_context() -> ssl.SSLContext:
+    # Test proxies serve a self-signed certificate on a published loopback port.
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    return context
+
+
 def wait_for_url(
     url: str,
     site_name: str,
@@ -111,10 +119,7 @@ def wait_for_url(
     if origin is not None:
         request.add_header("Origin", origin)
 
-    # This is needed to check https override
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    ctx = local_tls_context()
 
     last_error = None
     for _ in range(attempts):
@@ -140,10 +145,7 @@ def assert_oauth_return_url(
         def redirect_request(self, req, fp, code, msg, headers, newurl):
             return None
 
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
-    opener = build_opener(NoRedirect, HTTPSHandler(context=context))
+    opener = build_opener(NoRedirect, HTTPSHandler(context=local_tls_context()))
     params = {
         "client_id": "proxy-regression-test",
         "redirect_uri": "https://client.example.test/callback",
