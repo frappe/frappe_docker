@@ -45,6 +45,11 @@ Then edit `.env` and set variables according to your needs.
 | `REDIS_CACHE` | Redis hostname for caching                          | `redis-cache` (service name) | Only if using external Redis instance |
 | `REDIS_QUEUE` | Redis hostname for job queues and real-time updates | `redis-queue` (service name) | Only if using external Redis instance |
 
+Before moving an external queue, drain pending jobs or migrate them separately.
+Regenerate any saved Compose configuration and run `docker compose up -d` with
+your usual files. Updating the configurator restarts the application services,
+including Flow, Socket.IO and nginx. Allow for a brief interruption.
+
 ---
 
 ## Volume Bind Mounts
@@ -190,10 +195,10 @@ In `compose.yaml`, `BACKEND` defaults to `backend:8000`. The configurator uses
 this address for Socket.IO session checks and Flow callbacks. Use a trusted
 internal host and a port from 1 to 65535 without leading zeros.
 
-After changing `BACKEND`, run `docker compose up -d frontend flow-server` with
-your usual Compose files. This reruns the configurator and recreates the
-services that read the callback address at startup. Regenerate any saved
-Compose configuration first.
+After changing `BACKEND`, regenerate any saved Compose configuration and run
+`docker compose up -d frontend flow-server` with your usual files. Keep
+dependencies enabled so the configurator writes the new address before
+Socket.IO and Flow start.
 
 For the network trust model, see
 [Forwarded protocol and trust boundaries](../13-explanation/04-tls-ssl-approaches.md#forwarded-protocol-and-trust-boundaries).

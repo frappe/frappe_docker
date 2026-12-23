@@ -6,13 +6,15 @@ x-customizable-image: &customizable_image
   pull_policy: ${PULL_POLICY:-always}
   restart: ${RESTART_POLICY:-unless-stopped}
 
-x-depends-on-configurator: &depends_on_configurator
-  depends_on:
-    configurator:
-      condition: service_completed_successfully
+# Restart consumers when the configurator changes. Nginx also caches upstream IPs.
+x-configured: &configured
+  configurator:
+    condition: service_completed_successfully
+    restart: true
 
 x-backend-defaults: &backend_defaults
-  <<: [*depends_on_configurator, *customizable_image]
+  <<: *customizable_image
+  depends_on: *configured
   volumes:
     - sites:/home/frappe/frappe-bench/sites
     - flow-server-data:/home/frappe/frappe-bench/flow-server
@@ -84,16 +86,18 @@ services:
     volumes:
       - sites:/home/frappe/frappe-bench/sites
     depends_on:
-      - backend
-      - websocket
+      <<: *configured
+      backend: { condition: service_started }
+      websocket: { condition: service_started }
 
   websocket:
-    <<: [*depends_on_configurator, *customizable_image]
+    <<: *customizable_image
+    depends_on: *configured
     platform: linux/amd64
     command:
       - node
       - /home/frappe/frappe-bench/apps/frappe/socketio.js
-    # Frappe caches the shared settings. Recreate this service when the target changes.
+    # The entrypoint checks the configured Socket.IO target against BACKEND.
     environment:
       BACKEND: ${BACKEND:-backend:8000}
     volumes:
@@ -118,9 +122,6 @@ services:
     <<: *backend_defaults
     platform: linux/amd64
     command: bench flow-server serve
-    # Flow reads its allowed callback host at startup. Recreate it when BACKEND changes.
-    environment:
-      BACKEND: ${BACKEND:-backend:8000}
 
 # ERPNext requires local assets access (Frappe does not)
 volumes:

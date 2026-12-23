@@ -2,12 +2,13 @@
 
 import json
 import socket
+from contextlib import contextmanager
 from http.client import HTTPConnection, HTTPMessage
 from http.cookies import SimpleCookie
-from typing import Dict, Optional, Tuple
+from typing import Dict, Iterator, Optional, Tuple
 from urllib.parse import urlencode
 
-from websockets.sync.client import connect
+from websockets.sync.client import ClientConnection, connect
 
 from tests.utils import Compose
 
@@ -89,20 +90,28 @@ def check_polling(
     request(address, host, path, headers=headers, body="1")
 
 
-def check_websocket(
-    compose: Compose, address: str, host: str, site: str, cookie: str
-) -> None:
+@contextmanager
+def websocket(
+    address: str, host: str, site: str, cookie: str, *, scheme: str = "http"
+) -> Iterator[ClientConnection]:
     ip, port = address.rsplit(":", 1)
     with connect(
         f"ws://{host}{WEBSOCKET}",
         sock=socket.create_connection((ip, int(port)), timeout=10),
-        origin=f"https://{host}",
-        additional_headers={"Cookie": cookie, "X-Forwarded-Proto": "https"},
+        origin=f"{scheme}://{host}",
+        additional_headers={"Cookie": cookie, "X-Forwarded-Proto": scheme},
         proxy=None,
     ) as ws:
         assert ws.recv(timeout=10).startswith("0")
         packet = f"40/{site},"
         ws.send(packet)
         assert ws.recv(timeout=10).startswith(packet)
+        yield ws
+
+
+def check_websocket(
+    compose: Compose, address: str, host: str, site: str, cookie: str
+) -> None:
+    with websocket(address, host, site, cookie, scheme="https") as ws:
         expected = publish_user_event(compose, site)
         assert ws.recv(timeout=10) == expected

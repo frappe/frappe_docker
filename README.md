@@ -72,7 +72,7 @@ Documentation is gradually being organized into [Tutorials](docs/10-tutorials/in
 ## Prerequisites
 
 - [Docker](https://docs.docker.com/get-docker/)
-- [Docker Compose v2](https://docs.docker.com/compose/)
+- [Docker Compose](https://docs.docker.com/compose/) (v2.17.0 or later for `compose.yaml`)
 - [git](https://docs.github.com/en/get-started/getting-started-with-git/set-up-git)
 
 > For Docker basics and best practices refer to Docker's [documentation](http://docs.docker.com)

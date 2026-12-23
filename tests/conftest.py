@@ -53,8 +53,8 @@ def env_file(tmp_path_factory: pytest.TempPathFactory):
     with open(file_path, "a") as f:
         f.write(
             "\nFORWARDED_ALLOW_IPS=*\n"
-            "HTTP_PUBLISH_PORT=127.0.0.1:80\n"
-            "HTTPS_PUBLISH_PORT=127.0.0.1:443\n"
+            "HTTP_PUBLISH_PORT=127.0.0.1:\n"
+            "HTTPS_PUBLISH_PORT=127.0.0.1:\n"
         )
 
     yield str(file_path)
