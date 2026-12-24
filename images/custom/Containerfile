@@ -14,11 +14,14 @@ ARG WKHTMLTOPDF_DISTRO=bookworm
 ARG INSTALL_CHROMIUM=true
 
 ARG NODE_VERSION=24
+ARG PIP_INDEX_URL=https://pypi.org/simple
+ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 ENV NVM_DIR=/home/frappe/.nvm
 ENV NVM_SYMLINK_CURRENT=true
 ENV PATH=${NVM_DIR}/current/bin/:${PATH}
 
-RUN useradd -u 1000 -g 0 -d /home/frappe -ms /bin/bash frappe \
+RUN export YARN_REGISTRY="${NPM_CONFIG_REGISTRY}" npm_config_registry="${NPM_CONFIG_REGISTRY}" \
+    && useradd -u 1000 -g 0 -d /home/frappe -ms /bin/bash frappe \
     && apt-get update \
     && apt-get install --no-install-recommends -y \
     ca-certificates \
@@ -137,10 +140,13 @@ USER frappe
 ARG FRAPPE_BRANCH=version-16
 ARG FRAPPE_PATH=https://github.com/frappe/frappe
 ARG CACHE_BUST=""
+ARG PIP_INDEX_URL=https://pypi.org/simple
+ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 
 # Apply group permissions after app installation and cleanup, before the runtime COPY.
 RUN --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=0 \
   : "${CACHE_BUST}" && \
+  export YARN_REGISTRY="${NPM_CONFIG_REGISTRY}" npm_config_registry="${NPM_CONFIG_REGISTRY}" && \
   export APP_INSTALL_ARGS="" && \
   if [ -f /opt/frappe/apps.json ] && [ -s /opt/frappe/apps.json ]; then \
     export APP_INSTALL_ARGS="--apps_path=/opt/frappe/apps.json"; \
