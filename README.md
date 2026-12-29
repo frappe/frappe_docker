@@ -100,6 +100,8 @@ Then run:
 docker compose -f pwd.yml up -d
 ```
 
+The demo pulls the application image on each start. This picks up fixes to the Flow socket directory and restart tools even when the ERPNext version stays the same.
+
 Wait for a couple of minutes for ERPNext site to be created or check `create-site` container logs before opening browser on port `8080`. (username: `Administrator`, password: `admin`)
 
 ## Contributing

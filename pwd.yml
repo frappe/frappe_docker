@@ -1,25 +1,29 @@
 x-bench: &bench
   image: frappe/erpnext:v16.64.1
+  pull_policy: always
   networks: [frappe_network]
   volumes:
     - sites:/home/frappe/frappe-bench/sites
     - logs:/home/frappe/frappe-bench/logs
     - flow-server-data:/home/frappe/frappe-bench/flow-server
 
+x-running: &running
+  <<: *bench
+  deploy:
+    restart_policy:
+      condition: on-failure
+  depends_on:
+    configurator:
+      condition: service_completed_successfully
+
 services:
   backend:
-    <<: *bench
-    deploy:
-      restart_policy:
-        condition: on-failure
+    <<: *running
     environment:
       DB_HOST: db
       DB_PORT: "3306"
       MYSQL_ROOT_PASSWORD: admin
       MARIADB_ROOT_PASSWORD: admin
-    depends_on:
-      configurator:
-        condition: service_completed_successfully
 
   configurator:
     <<: *bench
@@ -109,13 +113,10 @@ services:
       - db-data:/var/lib/mysql
 
   frontend:
-    <<: *bench
+    <<: *running
     depends_on:
       - websocket
       - backend
-    deploy:
-      restart_policy:
-        condition: on-failure
     command:
       - nginx-entrypoint.sh
     stop_signal: SIGQUIT
@@ -136,10 +137,7 @@ services:
       - "8080:8080"
 
   queue-long:
-    <<: *bench
-    deploy:
-      restart_policy:
-        condition: on-failure
+    <<: *running
     command:
       - bench
       - worker
@@ -148,15 +146,9 @@ services:
     environment:
       FRAPPE_REDIS_CACHE: redis://redis-cache:6379
       FRAPPE_REDIS_QUEUE: redis://redis-queue:6379
-    depends_on:
-      configurator:
-        condition: service_completed_successfully
 
   queue-short:
-    <<: *bench
-    deploy:
-      restart_policy:
-        condition: on-failure
+    <<: *running
     command:
       - bench
       - worker
@@ -165,9 +157,6 @@ services:
     environment:
       FRAPPE_REDIS_CACHE: redis://redis-cache:6379
       FRAPPE_REDIS_QUEUE: redis://redis-queue:6379
-    depends_on:
-      configurator:
-        condition: service_completed_successfully
 
   redis-queue:
     image: redis:6.2-alpine
@@ -188,22 +177,13 @@ services:
         condition: on-failure
 
   scheduler:
-    <<: *bench
-    deploy:
-      restart_policy:
-        condition: on-failure
+    <<: *running
     command:
       - bench
       - schedule
-    depends_on:
-      configurator:
-        condition: service_completed_successfully
 
   websocket:
-    <<: *bench
-    deploy:
-      restart_policy:
-        condition: on-failure
+    <<: *running
     command:
       - node
       - /home/frappe/frappe-bench/apps/frappe/socketio.js
@@ -213,19 +193,10 @@ services:
     volumes:
       - sites:/home/frappe/frappe-bench/sites
       - logs:/home/frappe/frappe-bench/logs
-    depends_on:
-      configurator:
-        condition: service_completed_successfully
 
   flow-server:
-    <<: *bench
-    deploy:
-      restart_policy:
-        condition: on-failure
+    <<: *running
     command: bench flow-server serve
-    depends_on:
-      configurator:
-        condition: service_completed_successfully
 
 volumes:
   db-data:
