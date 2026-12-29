@@ -6,7 +6,6 @@ import argparse
 import html
 import io
 import json
-import math
 import os
 import re
 import subprocess
@@ -233,7 +232,7 @@ class GrowthPolicy:
         }:
             return None
         if any(
-            type(n) not in (int, float) or not 0 <= n < math.inf for n in data.values()
+            type(n) not in (int, float) or not 0 <= n < 2**64 for n in data.values()
         ):
             return None
         return cls(**data)
@@ -420,7 +419,9 @@ def check(args) -> tuple[list[str], list[str]]:
         raw_policy = json.loads(args.policy.read_text(encoding="utf-8"))
         policy = GrowthPolicy.parse(raw_policy)
         if policy is None:
-            raise ValueError("Image growth limits must be non-negative numbers")
+            raise ValueError(
+                "Image growth limits must be numbers from 0 to less than 2^64"
+            )
         if baseline:
             report["policy"] = raw_policy
     finally:

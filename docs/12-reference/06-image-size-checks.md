@@ -42,7 +42,8 @@ A build fails when growth exceeds **both** limits for any measured image.
 Equality with a limit is permitted. For example, growth from 1,000 MiB to 1,200 MiB
 fails; growth from 1,000 MiB to 1,100 MiB does not exceed the absolute limit.
 
-Limits must be non-negative, finite numbers.
+Both limits must be numeric, at least zero and strictly less than 2⁶⁴.
+The size check and the reporter apply the same validation.
 
 ### Accept image growth for one run
 
@@ -128,6 +129,12 @@ baseline run on the target branch, Docker Bake time, and compressed sizes for
 Base, Build, and ERPNext. The report shows the current value, baseline, and
 absolute and percentage changes when available. A dash indicates missing data.
 
+The reporter reads baseline sizes directly from the successful target-branch
+run's artifact for the release line and architecture. It checks that the
+artifact belongs to the recorded attempt. If the artifact expired or a rerun
+replaced it, the report omits unverified comparisons and keeps available
+measurements and timings.
+
 Size bars share a scale across the report. The solid line marks zero change.
 The dashed line marks the larger of the two growth limits for that image. A red
 segment shows how far growth exceeded the limit. Bake time is informational.
@@ -141,7 +148,10 @@ Partial coverage shows how many images were checked. Any violation takes
 precedence over the coverage warning.
 
 Failed builds retain any available measurements. If an artifact download fails,
-rerun **Core / Report PR Build** to retry publishing the report.
+rerun **Core / Report PR Build** to retry publishing the report. For the same
+build attempt, the reporter skips identical reports and updates that would lose
+any previously reported result. A new build attempt can replace an older one
+even if the new build failed before collecting all measurements.
 
 If the tab is missing, see [GitHub's pull request artifacts guide](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/adding-artifacts-to-a-pull-request).
 

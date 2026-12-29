@@ -61,6 +61,27 @@ class Report:
         return {c.limit for c in self.comparisons if c.limit is not None}
 
     @property
+    def coverage(self) -> frozenset[str]:
+        """Identify individual results so retries cannot trade one result for another."""
+        fields = set()
+        for row in self.rows:
+            arch = row.arch
+            if row.conclusion is not None:
+                fields.add(f"{arch}.status")
+            if row.duration is not None:
+                fields.add(f"{arch}.time")
+            if row.baseline:
+                fields.add(f"{arch}.baseline")
+                if row.baseline.duration is not None:
+                    fields.add(f"{arch}.baseline.time")
+            fields.update(f"{arch}.{name}.size" for name in row.sizes)
+            for name, comparison in row.comparisons.items():
+                fields.add(f"{arch}.{name}.change")
+                if comparison.limit is not None:
+                    fields.add(f"{arch}.{name}.verdict")
+        return frozenset(fields)
+
+    @property
     def summary(self):
         checked = sum(c.limit is not None for c in self.comparisons)
         failed = sum(bool(c.excess) for c in self.comparisons)

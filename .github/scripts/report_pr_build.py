@@ -108,9 +108,24 @@ def build_duration(step):
 
 
 @dataclass(frozen=True)
+class BaselineRef:
+    run_id: int
+    attempt: int | None
+
+    @classmethod
+    def parse(cls, data):
+        if not isinstance(data, dict) or type(data.get("run_id")) is not int:
+            return None
+        attempt = data.get("run_attempt")
+        if attempt is not None and type(attempt) is not int:
+            return None
+        return cls(data["run_id"], attempt)
+
+
+@dataclass(frozen=True)
 class Snapshot:
     sizes: dict[str, int] = field(default_factory=dict)
-    baseline: dict | None = None
+    baseline: BaselineRef | None = None
     policy: GrowthPolicy | None = None
 
 
@@ -125,7 +140,7 @@ def size_values(values):
 
 
 def image_report(
-    repository, artifact, run_id, version, arch, attempt
+    repository, artifact, run_id, version, arch, attempt, *, require_attempt=False
 ) -> Snapshot | None:
     if not artifact or artifact["expired"] or artifact["size_in_bytes"] > 1024 * 1024:
         return None
@@ -139,7 +154,7 @@ def image_report(
         ) or report["source"]["run_id"] != run_id:
             return None
         source_attempt = report["source"].get("run_attempt")
-        if source_attempt is not None and (
+        if (require_attempt or source_attempt is not None) and (
             type(source_attempt) is not int or source_attempt != attempt
         ):
             return None
@@ -153,12 +168,11 @@ def image_report(
                 if isinstance(image, dict)
             }
         )
-        baseline = report.get("baseline")
-        policy = GrowthPolicy.parse(report.get("policy"))
-        # Bound untrusted artifact values before computing chart coordinates.
-        if policy and max(policy.max_growth_bytes, policy.max_growth_percent) >= 2**64:
-            policy = None
-        return Snapshot(sizes, baseline if isinstance(baseline, dict) else None, policy)
+        return Snapshot(
+            sizes,
+            BaselineRef.parse(report.get("baseline")),
+            GrowthPolicy.parse(report.get("policy")),
+        )
     except (KeyError, TypeError, ValueError, zipfile.BadZipFile):
         return None
 
@@ -182,16 +196,22 @@ def report_rows(repository, run, branch):
     # reporting a run that tested a different release line.
     if not any(name.startswith(f"{job_prefix} / ") for name in jobs):
         return
-    artifacts = {
-        artifact["name"]: artifact
-        for page in api(f"{endpoint}/artifacts?per_page=100", paginate=True)
-        for artifact in page["artifacts"]
-    }
+
+    @cache
+    def artifacts_for(run_id):
+        url = f"repos/{repository}/actions/runs/{run_id}/artifacts?per_page=100"
+        return {
+            artifact["name"]: artifact
+            for page in api(url, paginate=True)
+            for artifact in page["artifacts"]
+        }
 
     @cache
     def baseline_run(run_id):
         previous = api(f"repos/{repository}/actions/runs/{run_id}")
-        if trusted_run(previous, repository, run["path"], run["id"], branch=branch):
+        if previous["id"] == run_id and trusted_run(
+            previous, repository, run["path"], run["id"], branch=branch
+        ):
             return previous
         return None
 
@@ -204,23 +224,37 @@ def report_rows(repository, run, branch):
             for job in page["jobs"]
         }
 
-    def baseline_measurements(baseline, job_name):
-        run_id = (baseline or {}).get("run_id")
-        if type(run_id) is not int or not 0 < run_id < run["id"]:
+    def baseline_measurements(ref, arch, job_name):
+        if ref is None or not 0 < ref.run_id < run["id"]:
             return None
-        previous = baseline_run(run_id)
+        previous = baseline_run(ref.run_id)
         if previous is None:
             return None
+        latest = previous["run_attempt"]
+        attempt = ref.attempt
+        if attempt is None and latest == 1:
+            attempt = 1  # Unambiguous for reports predating attempt tracking.
+        if attempt is None or not 0 < attempt <= latest:
+            return None
 
-        attempt = baseline.get("run_attempt")
-        if attempt is None and previous["run_attempt"] == 1:
-            attempt = 1  # Reports from before attempt tracking.
-        duration = None
-        if type(attempt) is int and 0 < attempt <= previous["run_attempt"]:
-            job = baseline_jobs(run_id, attempt).get(job_name, {})
-            duration = build_duration(build_step(job))
-        url = f"https://github.com/{repository}/actions/runs/{run_id}"
-        return Baseline(url, size_values(baseline.get("sizes")), duration)
+        job = baseline_jobs(ref.run_id, attempt).get(job_name, {})
+        duration = build_duration(build_step(job))
+        # Branch artifacts are overwritten on reruns. Never substitute sizes
+        # from a different attempt or the copy in the untrusted PR report.
+        artifact = artifacts_for(ref.run_id).get(
+            artifact_name("erpnext", version, arch)
+        )
+        snapshot = image_report(
+            repository,
+            artifact,
+            ref.run_id,
+            version,
+            arch,
+            attempt,
+            require_attempt=latest > 1,
+        )
+        url = f"https://github.com/{repository}/actions/runs/{ref.run_id}"
+        return Baseline(url, snapshot.sizes if snapshot else {}, duration)
 
     for arch in ARCHITECTURES:
         job_name = f"{job_prefix} / Build ({arch})"
@@ -231,7 +265,7 @@ def report_rows(repository, run, branch):
             name = artifact_name("erpnext", version, arch, attempt=job["run_attempt"])
             snapshot = image_report(
                 repository,
-                artifacts.get(name),
+                artifacts_for(run["id"]).get(name),
                 run["id"],
                 version,
                 arch,
@@ -243,34 +277,55 @@ def report_rows(repository, run, branch):
             conclusion=job.get("conclusion"),
             duration=build_duration(step),
             sizes=snapshot.sizes,
-            baseline=baseline_measurements(snapshot.baseline, job_name),
+            baseline=baseline_measurements(snapshot.baseline, arch, job_name),
             policy=snapshot.policy,
         )
 
 
-@dataclass(frozen=True, order=True)
-class RunVersion:
+@dataclass(frozen=True)
+class Publication:
     run_id: int
     attempt: int
+    coverage: frozenset[str] | None
 
     def stamp(self, body):
-        return f"<!-- image-build-report:{self.run_id}:{self.attempt} -->\n{body}"
+        fields = "" if self.coverage is None else ":" + ",".join(sorted(self.coverage))
+        return (
+            f"<!-- image-build-report:{self.run_id}:{self.attempt}{fields} -->\n{body}"
+        )
 
     @classmethod
     def read(cls, body):
         match = re.match(
-            r"<!-- image-build-report:([1-9][0-9]*):([1-9][0-9]*) -->", body or ""
+            r"<!-- image-build-report:([1-9][0-9]*):([1-9][0-9]*)(?::([a-z0-9.,]*))? -->",
+            body or "",
         )
         if not match:
             raise ValueError("Cannot verify existing build artifact version")
-        return cls(int(match[1]), int(match[2]))
+        fields = match[3]
+        coverage = (
+            None if fields is None else frozenset(fields.split(",") if fields else ())
+        )
+        return cls(int(match[1]), int(match[2]), coverage)
+
+    def can_replace(self, previous):
+        version = self.run_id, self.attempt
+        prior = previous.run_id, previous.attempt
+        if version != prior:
+            return version > prior
+        # Older markers don't record coverage. Preserve them on equal-version retries.
+        return (
+            self.coverage is not None
+            and previous.coverage is not None
+            and self.coverage >= previous.coverage
+        )
 
 
-def publish_report(repository, number, run, label, body):
+def publish_report(repository, number, run, report):
     endpoint = f"repos/{repository}/pulls/{number}/artifacts"
-    name = f"{label} image builds"
-    version = RunVersion(run["id"], run["run_attempt"])
-    body = version.stamp(body)
+    name = f"{report.label} image builds"
+    publication = Publication(run["id"], run["run_attempt"], report.coverage)
+    body = publication.stamp(render(report))
     # Completion events for the same commit can arrive out of order.
     query = urlencode({"commit_oid": run["head_sha"], "per_page": 100})
     for page in api(f"{endpoint}?{query}", paginate=True):
@@ -282,7 +337,9 @@ def publish_report(repository, number, run, label, body):
             ):
                 continue
             existing = artifact.get("body")
-            if existing == body or RunVersion.read(existing) > version:
+            if existing == body or not publication.can_replace(
+                Publication.read(existing)
+            ):
                 return
     api(
         f"{endpoint}/{quote(name)}",
@@ -310,7 +367,7 @@ def report_run(repository, run):
             conclusion=run["conclusion"],
             rows=rows,
         )
-        publish_report(repository, number, run, label, render(report))
+        publish_report(repository, number, run, report)
 
 
 def main():

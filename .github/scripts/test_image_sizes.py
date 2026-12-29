@@ -93,13 +93,17 @@ class GrowthTests(unittest.TestCase):
         self.assertIsNone(sizes.compare_size(1, 0, None).percent)
 
     def test_policy_requires_valid_numeric_thresholds(self):
-        for invalid in ("5", True, -1, float("nan"), float("inf")):
-            with self.subTest(value=invalid):
-                self.assertIsNone(
-                    sizes.GrowthPolicy.parse(
-                        {"max_growth_percent": invalid, "max_growth_bytes": MIB}
+        data = {"max_growth_percent": 5, "max_growth_bytes": MIB}
+        for field in data:
+            for invalid in ("5", True, -1, float("nan"), float("inf"), 1e308, 2**64):
+                with self.subTest(field=field, value=invalid):
+                    self.assertIsNone(
+                        sizes.GrowthPolicy.parse({**data, field: invalid})
                     )
-                )
+            for valid in (0, 0.5, 2**64 - 1):
+                with self.subTest(field=field, value=valid):
+                    policy = sizes.GrowthPolicy.parse({**data, field: valid})
+                    self.assertIsInstance(policy.limit_bytes(2**64 - 1), int)
 
     def test_missing_baseline_reports_sizes(self):
         current = report()
