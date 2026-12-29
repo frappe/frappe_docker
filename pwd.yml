@@ -1,5 +1,5 @@
 x-bench: &bench
-  image: frappe/erpnext:v16.64.0
+  image: frappe/erpnext:v16.64.1
   networks: [frappe_network]
   volumes:
     - sites:/home/frappe/frappe-bench/sites
