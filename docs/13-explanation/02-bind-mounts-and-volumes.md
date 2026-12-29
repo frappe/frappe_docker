@@ -16,6 +16,13 @@ Run the Flow server and its clients on the same host with the same user ID
 so they can use the socket. Each site's Flow sessions live under
 `sites/<site>/private/flow` on the `sites` volume.
 
+The runtime images declare the socket directory as a volume. An explicit
+mount at that path takes its place. Without one, Docker creates a private
+anonymous volume for the container. It can survive container removal, but
+other containers cannot use it to reach Flow and a later `up` after `down`
+does not automatically reuse it. Keep the shared named mount on the server
+and its clients.
+
 By default, Docker manages these named volumes. The `compose.bind-mount-sites.yaml`, `compose.bind-mount-db-data.yaml`, and `compose.bind-mount-redis-queue.yaml` overrides retain the same volume names but use the local driver's bind options to place their contents in host directories. This changes where data is stored without changing the services' mount paths.
 
 Choose those overrides when you need to manage data at a particular host location. Their directories must already exist and be writable by the corresponding container user. The [Compose overrides reference](../02-setup/05-overrides.md) lists the required location variables and compatible database and Redis overrides.

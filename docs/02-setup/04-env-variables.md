@@ -46,9 +46,27 @@ Then edit `.env` and set variables according to your needs.
 | `REDIS_QUEUE` | Redis hostname for job queues and real-time updates | `redis-queue` (service name) | Only if using external Redis instance |
 
 Before moving an external queue, drain pending jobs or migrate them separately.
-Regenerate any saved Compose configuration and run `docker compose up -d` with
-your usual files. Updating the configurator restarts the application services,
-including Flow, Socket.IO and nginx. Allow for a brief interruption.
+Then [apply the configuration changes](#apply-configuration-changes).
+
+## Apply configuration changes
+
+When changing `BACKEND` or Redis on an existing deployment, run `./apply-config.sh`
+from the repository root with the same project, environment and files you pass to
+`docker compose`. Regenerate saved Compose files first. For example, for a bench
+using an external Redis server and the MariaDB override, run
+
+```sh
+./apply-config.sh -p mybench --env-file .env -f compose.yaml -f overrides/compose.mariadb.yaml
+```
+
+The script checks the format of `BACKEND` before replacing any services.
+Running `docker compose up` directly can stop the frontend and Socket.IO
+before the configurator rejects an invalid address.
+
+After validation the script reruns the configurator and recreates the
+application containers. Allow for a brief interruption. This also refreshes
+processes that still have the old settings in memory after a partial update
+or a one-off migration.
 
 ---
 
@@ -191,14 +209,16 @@ For configuration and upgrade steps, see
 | `CLIENT_MAX_BODY_SIZE`           | Maximum upload file size                                                             | `50m`                                  | Any nginx size value (e.g., `100m`, `1g`)       |
 | `NGINX_WORKER_SHUTDOWN_TIMEOUT`  | Max wait for open connections on graceful shutdown (`SIGQUIT`)                       | `8s`                                   | Any nginx time value; below `stop_grace_period` |
 
-In `compose.yaml`, `BACKEND` defaults to `backend:8000`. The configurator uses
-this address for Socket.IO session checks and Flow callbacks. Use a trusted
-internal host and a port from 1 to 65535 without leading zeros.
+In `compose.yaml`, `BACKEND` defaults to `backend:8000`. nginx forwards requests
+there and Socket.IO uses it for session checks. Use a trusted internal host
+and a port from 1 to 65535 without leading zeros. After editing it,
+[apply the configuration changes](#apply-configuration-changes).
 
-After changing `BACKEND`, regenerate any saved Compose configuration and run
-`docker compose up -d frontend flow-server` with your usual files. Keep
-dependencies enabled so the configurator writes the new address before
-Socket.IO and Flow start.
+Flow stores its callback URL in each chat. On first setup, the configurator
+sets `flow_server_url` to `http://backend:8000` unless the bench already has
+a URL. Keep that address reachable from `flow-server` when replacing the backend.
+For example, give the replacement the same `backend` network alias and port.
+Changing the callback host or port can prevent existing chats from reopening.
 
 For the network trust model, see
 [Forwarded protocol and trust boundaries](../13-explanation/04-tls-ssl-approaches.md#forwarded-protocol-and-trust-boundaries).

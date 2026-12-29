@@ -32,25 +32,25 @@ class Compose:
         ),
     ):
         self.project_name = project_name
-        self.base_cmd = (
-            "docker",
-            "compose",
+        self.options = (
             "-p",
             project_name,
             "--env-file",
             env_file,
+            *(arg for filename in files for arg in ("-f", filename)),
         )
-
-        self.file_args = tuple(arg for filename in files for arg in ("-f", filename))
         if CI:
-            self.file_args += ("-f", "tests/compose.ci.yaml")
+            self.options += ("-f", "tests/compose.ci.yaml")
+
+    def apply_config(self, *options: str) -> None:
+        subprocess.check_call(("./apply-config.sh", *self.options, *options))
 
     def __call__(self, *cmd: str) -> None:
-        subprocess.check_call(self.base_cmd + self.file_args + cmd)
+        subprocess.check_call(("docker", "compose", *self.options, *cmd))
 
     def output(self, *cmd: str) -> str:
         return subprocess.run(
-            self.base_cmd + self.file_args + cmd,
+            ("docker", "compose", *self.options, *cmd),
             text=True,
             capture_output=True,
             check=True,

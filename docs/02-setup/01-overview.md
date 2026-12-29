@@ -29,9 +29,9 @@ These images include everything needed to run all processes required by the Frap
 
 Once images are built, containers are orchestrated using a [compose file](https://docs.docker.com/compose/compose-file/). The main compose.yaml provides core services, networking, and volumes for any Frappe setup.
 
-Use Docker Compose v2.17.0 or later for `compose.yaml`. When Compose updates
-the configurator, it [restarts its dependents](https://docs.docker.com/compose/how-tos/startup-order/)
-so the application reads the new settings and nginx resolves the current container addresses.
+Use Docker Compose v2.17.0 or later for `compose.yaml`. Compose [restarts the frontend](https://docs.docker.com/compose/how-tos/startup-order/)
+when it updates the backend or Socket.IO so nginx resolves their new addresses.
+For changes to an existing deployment, see [Apply configuration changes](04-env-variables.md#apply-configuration-changes).
 
 The v16 Compose files require Frappe Framework v16.60.0 or later for Flow.
 When upgrading, pull the updated images even if the ERPNext tag is the same.

@@ -3,18 +3,22 @@ x-customizable-image: &customizable_image
   # See https://github.com/frappe/frappe_docker/blob/main/docs/02-setup/02-build-setup.md#define-custom-apps
   # about using custom images.
   image: ${CUSTOM_IMAGE:-frappe/erpnext}:${CUSTOM_TAG:-$ERPNEXT_VERSION}
+  platform: linux/amd64
   pull_policy: ${PULL_POLICY:-always}
   restart: ${RESTART_POLICY:-unless-stopped}
 
-# Restart consumers when the configurator changes. Nginx also caches upstream IPs.
-x-configured: &configured
-  configurator:
-    condition: service_completed_successfully
-    restart: true
+# Keep the Redis inputs in each client's Compose definition. A previous
+# configurator run may have already updated the shared settings file.
+x-redis: &redis
+  REDIS_CACHE: ${REDIS_CACHE:-}
+  REDIS_QUEUE: ${REDIS_QUEUE:-}
 
 x-backend-defaults: &backend_defaults
   <<: *customizable_image
-  depends_on: *configured
+  environment: *redis
+  depends_on: &configured
+    configurator:
+      condition: service_completed_successfully
   volumes:
     - sites:/home/frappe/frappe-bench/sites
     - flow-server-data:/home/frappe/frappe-bench/flow-server
@@ -22,11 +26,11 @@ x-backend-defaults: &backend_defaults
 services:
   configurator:
     <<: *backend_defaults
-    platform: linux/amd64
     entrypoint:
       - bash
       - -ec
-    # add redis_socketio for backward compatibility
+    # Keep redis_socketio for older clients. Sessions store their callback URL,
+    # so set the bench default once and keep it independent of BACKEND.
     command:
       - >
         node /usr/local/lib/check-backend.js;
@@ -41,12 +45,13 @@ services:
         bench set-config -g webserver_host "$${BACKEND%:*}";
         bench set-config -gp webserver_port "$${BACKEND##*:}";
         bench set-config -g flow_server_manager supervisor;
-        bench set-config -g flow_server_url "http://$$BACKEND";
+        if ! jq -e '.flow_server_url | length > 0' sites/common_site_config.json >/dev/null; then
+          bench set-config -g flow_server_url http://backend:8000;
+        fi;
     environment:
+      <<: *redis
       DB_HOST: ${DB_HOST:-}
       DB_PORT: ${DB_PORT:-}
-      REDIS_CACHE: ${REDIS_CACHE:-}
-      REDIS_QUEUE: ${REDIS_QUEUE:-}
       SOCKETIO_PORT: 9000
       BACKEND: ${BACKEND:-backend:8000}
     depends_on: {}
@@ -54,8 +59,8 @@ services:
 
   backend:
     <<: *backend_defaults
-    platform: linux/amd64
     environment:
+      <<: *redis
       GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
       GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
       GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-120}
@@ -63,7 +68,6 @@ services:
 
   frontend:
     <<: *customizable_image
-    platform: linux/amd64
     command:
       - nginx-entrypoint.sh
     # SIGQUIT = nginx graceful shutdown (SIGTERM drops in-flight requests).
@@ -86,41 +90,37 @@ services:
     volumes:
       - sites:/home/frappe/frappe-bench/sites
     depends_on:
-      <<: *configured
-      backend: { condition: service_started }
-      websocket: { condition: service_started }
+      # Nginx resolves these upstream addresses at startup.
+      backend: { condition: service_started, restart: true }
+      websocket: { condition: service_started, restart: true }
 
   websocket:
     <<: *customizable_image
     depends_on: *configured
-    platform: linux/amd64
     command:
       - node
       - /home/frappe/frappe-bench/apps/frappe/socketio.js
     # The entrypoint checks the configured Socket.IO target against BACKEND.
     environment:
+      <<: *redis
       BACKEND: ${BACKEND:-backend:8000}
     volumes:
       - sites:/home/frappe/frappe-bench/sites
 
   queue-short:
     <<: *backend_defaults
-    platform: linux/amd64
     command: bench worker --queue short,default
 
   queue-long:
     <<: *backend_defaults
-    platform: linux/amd64
     command: bench worker --queue long,default,short
 
   scheduler:
     <<: *backend_defaults
-    platform: linux/amd64
     command: bench schedule
 
   flow-server:
     <<: *backend_defaults
-    platform: linux/amd64
     command: bench flow-server serve
 
 # ERPNext requires local assets access (Frappe does not)

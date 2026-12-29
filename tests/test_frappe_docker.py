@@ -189,6 +189,17 @@ def test_invalid_backend_preserves_settings(compose: Compose, backend: str):
     assert settings() == before
 
 
+def test_invalid_update_keeps_services_running(compose: Compose, monkeypatch, capfd):
+    running = ("ps", "--status", "running", "-q")
+    before = set(compose.output(*running).splitlines())
+    monkeypatch.setenv("BACKEND", "backend:08000")
+    with pytest.raises(subprocess.CalledProcessError):
+        compose.apply_config()
+    assert "BACKEND requires" in capfd.readouterr().err
+    assert before and set(compose.output(*running).splitlines()) == before
+    flow.wait_until_ready(compose)
+
+
 @pytest.fixture(scope="class")
 def realtime_frontend(compose: Compose, frappe_site: str, tmp_path_factory):
     root = tmp_path_factory.mktemp("realtime")
@@ -331,38 +342,56 @@ def test_backend_change(
     python_path: str,
     monkeypatch,
 ):
-    # Use a second Gunicorn container so the old callback cannot still succeed.
+    # Flow stores the callback URL in each session. Exercise both directions.
+    cookie = realtime.login(proxy_address, frappe_site)
+    original = flow.create_session(compose, frappe_site, python_path)
+    flow.check_message(proxy_address, frappe_site, cookie, original)
+    # The replacement must also answer on the bench's stable backend alias.
     target = f"{compose.project_name}-alternate"
-    compose("run", "-d", "--rm", "--no-deps", "--name", target, "backend")
+    compose(
+        "run", "-d", "--rm", "--no-deps", "--use-aliases", "--name", target, "backend"
+    )
     try:
         with monkeypatch.context() as environment:
             environment.setenv("BACKEND", f"{target}:8000")
-            compose("up", "-d", "frontend", "flow-server")
+            # A partial deployment can run the configurator ahead of the other services.
+            compose("up", "-d", "frontend")
+            compose.apply_config()
             compose("stop", "backend")
             wait_for_frontend(f"http://{proxy_address}", frappe_site)
             cookie = realtime.login(proxy_address, frappe_site)
             realtime.check_polling(
                 compose, proxy_address, frappe_site, frappe_site, cookie
             )
-            flow.check_message(compose, proxy_address, frappe_site, cookie, python_path)
+            flow.wait_until_ready(compose, "queue-short")
+            flow.check_message(proxy_address, frappe_site, cookie, original)
+            replacement = flow.create_session(compose, frappe_site, python_path)
+            flow.check_message(proxy_address, frappe_site, cookie, replacement)
     finally:
         subprocess.run(["docker", "rm", "-f", target], check=True)
-        compose("up", "-d", "frontend", "flow-server")
+        compose.apply_config()
         wait_for_frontend(f"http://{proxy_address}", frappe_site)
+    flow.wait_until_ready(compose)
+    flow.check_message(proxy_address, frappe_site, cookie, replacement)
 
 
 def test_redis_queue_change(
     compose: Compose, frappe_site: str, proxy_address: str, python_path: str
 ):
+    override = ("-f", "tests/compose.redis-switch.yaml")
     try:
-        compose("-f", "tests/compose.redis-switch.yaml", "up", "-d")
+        # Start a single consumer first so the configurator has finished writing.
+        compose(*override, "up", "-d", "flow-server")
+        compose.apply_config(*override)
         # A stale publisher and subscriber could still agree on the old queue.
         compose("stop", "redis-queue")
         wait_for_frontend(f"http://{proxy_address}", frappe_site)
         cookie = realtime.login(proxy_address, frappe_site)
-        flow.check_message(compose, proxy_address, frappe_site, cookie, python_path)
+        session = flow.create_session(compose, frappe_site, python_path)
+        flow.check_message(proxy_address, frappe_site, cookie, session)
     finally:
-        compose("up", "-d", "--remove-orphans")
+        compose.apply_config()
+        compose(*override, "rm", "-s", "-f", "-v", "alternate-queue")
         wait_for_frontend(f"http://{proxy_address}", frappe_site)
 
 
@@ -675,7 +704,7 @@ def test_arbitrary_uid_execution(compose: Compose):
         "os.umask(old_umask)\n"
         "assert old_umask == 0o002, f'Expected umask 0002, got {oct(old_umask)}'\n"
         "bench_path = '/home/frappe/frappe-bench'\n"
-        "for directory in ('/tmp', '/home/frappe', bench_path, f'{bench_path}/sites'):\n"
+        "for directory in ('/tmp', '/home/frappe', bench_path, f'{bench_path}/sites', f'{bench_path}/flow-server'):\n"
         "    with tempfile.NamedTemporaryFile(dir=directory) as f:\n"
         "        f.write(b'ok')\n"
         "for app in ('frappe', 'erpnext'):\n"

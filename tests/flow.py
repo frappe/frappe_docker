@@ -52,15 +52,16 @@ def wait_for_run_end(ws: ClientConnection, site: str, session: str) -> None:
     raise AssertionError(f"No run_ended event for Flow session {session}")
 
 
-def check_message(
-    compose: Compose, address: str, site: str, cookie: str, python_path: str
-) -> None:
+def create_session(compose: Compose, site: str, python_path: str) -> str:
     # The original backend is stopped during the backend-change test.
     wait_until_ready(compose, "queue-short")
     compose("cp", "tests/_create_flow_session.py", "queue-short:/tmp/")
-    session = compose.output(
+    return compose.output(
         "exec", "-T", "queue-short", python_path, "/tmp/_create_flow_session.py", site
     ).strip()
+
+
+def check_message(address: str, site: str, cookie: str, session: str) -> None:
     with realtime.socketio_session(
         address, site, site, origin=f"http://{site}", headers={"Cookie": cookie}
     ) as ws:

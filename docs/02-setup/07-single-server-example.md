@@ -42,7 +42,7 @@ Note: The documentation assumes Ubuntu LTS server is used. Use any distribution 
 
 ### Check Docker Compose
 
-Use Docker Compose v2.17.0 or later for the configurator restart dependencies.
+Use Docker Compose v2.17.0 or later for the frontend restart dependencies.
 If needed, [install or update the Compose plugin](https://docs.docker.com/compose/install/linux/).
 
 ```shell

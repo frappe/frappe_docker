@@ -62,6 +62,8 @@ Configure the CI stage to fail on a nonzero exit status and block subsequent dep
 
 Start or recreate the application services with your normal deployment command, using the same target image. Include the migrator override only in the migration stage's commands so a later `up` does not start another migration container.
 
+If you also change `BACKEND` or Redis, [apply the configuration changes](../02-setup/04-env-variables.md#apply-configuration-changes) with the application Compose files. The migration stage may have already updated the shared settings while running services still use the old values.
+
 Resume traffic and background processing after migration and your deployment checks succeed. Keep this ordering explicit in the pipeline; adding the override alone does not make other application services wait for migration.
 
 For defaults, skip conditions, and startup and restart behavior, see the [site migration service reference](../12-reference/05-site-migration-service.md).
