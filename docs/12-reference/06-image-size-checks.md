@@ -131,8 +131,14 @@ absolute and percentage changes when available. A dash indicates missing data.
 Size bars share a scale across the report. The solid line marks zero change.
 The dashed line marks the larger of the two growth limits for that image. A red
 segment shows how far growth exceeded the limit. Bake time is informational.
-The reporter uses the growth policy recorded in `report.json`, falling back to
-the default branch policy for older reports.
+The reporter uses only the growth policy recorded in `report.json`. If that
+policy is missing or invalid, the report still shows available baseline links,
+timings, and size changes. It omits the limit marker and verdict for those
+measurements.
+
+The green badge requires a complete set of comparisons with recorded limits.
+Partial coverage shows how many images were checked. Any violation takes
+precedence over the coverage warning.
 
 Failed builds retain any available measurements. If an artifact download fails,
 rerun **Core / Report PR Build** to retry publishing the report.

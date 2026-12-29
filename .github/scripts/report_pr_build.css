@@ -154,6 +154,9 @@ footer {
 .plus {
   color: var(--blue);
 }
+.partial {
+  color: var(--amber);
+}
 .over {
   color: var(--red);
 }
@@ -206,6 +209,7 @@ footer {
 }
 .track:after {
   left: var(--limit);
+  display: var(--marker, none);
   z-index: 2;
   border-left: 1.5px dashed var(--amber);
 }

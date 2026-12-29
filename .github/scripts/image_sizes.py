@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import zipfile
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
@@ -219,22 +220,55 @@ def measure_image(registry: str, name: str, tag: str, arch: str) -> dict:
     }
 
 
-def valid_policy(policy) -> bool:
-    return (
-        isinstance(policy, dict)
-        and set(policy) == {"max_growth_bytes", "max_growth_percent"}
-        and all(
-            type(value) in (int, float) and 0 <= value < math.inf
-            for value in policy.values()
+@dataclass(frozen=True)
+class GrowthPolicy:
+    max_growth_bytes: int | float
+    max_growth_percent: int | float
+
+    @classmethod
+    def parse(cls, data) -> GrowthPolicy | None:
+        if not isinstance(data, dict) or set(data) != {
+            "max_growth_bytes",
+            "max_growth_percent",
+        }:
+            return None
+        if any(
+            type(n) not in (int, float) or not 0 <= n < math.inf for n in data.values()
+        ):
+            return None
+        return cls(**data)
+
+    def limit_bytes(self, baseline: int) -> int:
+        # Growth is measured in whole bytes and has to exceed both thresholds.
+        return max(
+            int(self.max_growth_bytes), int(baseline * self.max_growth_percent) // 100
         )
-    )
 
 
-def growth_exceeds(current: int, previous: int, policy: dict) -> bool:
-    delta = current - previous
-    return (
-        delta > policy["max_growth_bytes"]
-        and delta * 100 > previous * policy["max_growth_percent"]
+@dataclass(frozen=True)
+class ImageComparison:
+    current: int
+    baseline: int
+    limit: int | None
+
+    @property
+    def delta(self) -> int:
+        return self.current - self.baseline
+
+    @property
+    def percent(self) -> float | None:
+        return self.delta * 100 / self.baseline if self.baseline else None
+
+    @property
+    def excess(self) -> int | None:
+        return None if self.limit is None else max(0, self.delta - self.limit)
+
+
+def compare_size(
+    current: int, baseline: int, policy: GrowthPolicy | None
+) -> ImageComparison:
+    return ImageComparison(
+        current, baseline, policy.limit_bytes(baseline) if policy else None
     )
 
 
@@ -245,7 +279,7 @@ def mib(size: int) -> str:
 def compare(
     report: dict,
     baseline: dict | None,
-    policy: dict,
+    policy: GrowthPolicy,
     *,
     accept_image_growth: bool = False,
 ) -> tuple[str, list[str], list[str]]:
@@ -274,8 +308,8 @@ def compare(
             "",
         ]
     lines += [
-        f"Fail when growth exceeds both {policy['max_growth_percent']}% and "
-        f"{mib(policy['max_growth_bytes'])}.",
+        f"Fail when growth exceeds both {policy.max_growth_percent}% and "
+        f"{mib(policy.max_growth_bytes)}.",
         "",
     ]
     if accept_image_growth:
@@ -292,9 +326,12 @@ def compare(
     for name, image in report["images"].items():
         previous = baseline["images"][name]["compressed_bytes"] if baseline else None
         current = image["compressed_bytes"]
-        result = "PASS" if baseline else "First baseline"
-        if previous is not None and growth_exceeds(current, previous, policy):
-            growth = f"{name} grew by {mib(current - previous)}"
+        comparison = (
+            compare_size(current, previous, policy) if previous is not None else None
+        )
+        result = "PASS" if comparison else "First baseline"
+        if comparison and comparison.excess:
+            growth = f"{name} grew by {mib(comparison.delta)}"
             if accept_image_growth:
                 warnings.append(
                     f"{growth}. Growth above the size limit accepted for this run."
@@ -303,10 +340,9 @@ def compare(
             else:
                 failures.append(f"{growth}; size limit exceeded")
                 result = "FAIL"
-        delta = f"{mib(current - previous)}" if previous is not None else "—"
-        percent = (current - previous) * 100 / previous if previous else 0
-        if previous:
-            delta += f" ({percent:+.1f}%)"
+        delta = mib(comparison.delta) if comparison else "—"
+        if comparison and comparison.percent is not None:
+            delta += f" ({comparison.percent:+.1f}%)"
         lines.append(
             f"| {name} | {mib(previous) if previous is not None else '—'} | "
             f"{mib(current)} | {delta} | {len(image['layers'])} | {result} |"
@@ -381,14 +417,12 @@ def check(args) -> tuple[list[str], list[str]]:
             },
         }
     try:
-        # A missing key denotes an older report. Null means policy loading failed.
-        if baseline:
-            report["policy"] = None
-        policy = json.loads(args.policy.read_text(encoding="utf-8"))
-        if not valid_policy(policy):
+        raw_policy = json.loads(args.policy.read_text(encoding="utf-8"))
+        policy = GrowthPolicy.parse(raw_policy)
+        if policy is None:
             raise ValueError("Image growth limits must be non-negative numbers")
         if baseline:
-            report["policy"] = policy
+            report["policy"] = raw_policy
     finally:
         # Keep measurements available even if the policy could not be loaded.
         args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
