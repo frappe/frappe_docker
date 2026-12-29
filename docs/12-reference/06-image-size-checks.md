@@ -124,8 +124,8 @@ commit under review. Stable builds update **v16 image builds** on PRs targeting
 `main` and **v15 image builds** on PRs targeting `version-15`. Develop builds on
 PRs targeting `main` update **Develop image builds** separately.
 
-Each architecture shows the build-and-test job status, a link to the successful
-baseline run on the target branch, Docker Bake time, and compressed sizes for
+Each architecture shows the build-and-test job status, a link to the recorded
+baseline attempt on the target branch, Docker Bake time, and compressed sizes for
 Base, Build, and ERPNext. The report shows the current value, baseline, and
 absolute and percentage changes when available. A dash indicates missing data.
 
@@ -152,6 +152,10 @@ rerun **Core / Report PR Build** to retry publishing the report. For the same
 build attempt, the reporter skips identical reports and updates that would lose
 any previously reported result. A new build attempt can replace an older one
 even if the new build failed before collecting all measurements.
+
+Rerunning **Resolve Versions** starts a fresh set of measurements. If that
+job fails, the report omits earlier build results. Rerunning only a failed
+architecture keeps the successful sibling's measurements.
 
 If the tab is missing, see [GitHub's pull request artifacts guide](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/adding-artifacts-to-a-pull-request).
 

@@ -112,7 +112,8 @@ class BuildReportTests(unittest.TestCase):
                 row = self.baseline_row(prefix=prefix)
                 self.assertEqual((row.arch, row.conclusion), ("amd64", "success"))
                 self.assertEqual(
-                    row.baseline.url, f"https://github.com/{REPOSITORY}/actions/runs/12"
+                    row.baseline.url,
+                    f"https://github.com/{REPOSITORY}/actions/runs/12/attempts/1",
                 )
                 self.assertEqual(row.duration, 119)
                 self.assertEqual(row.baseline.duration, 120)
@@ -121,6 +122,41 @@ class BuildReportTests(unittest.TestCase):
                     self.assertEqual(comparison.delta, 80 * MIB)
                     self.assertEqual(comparison.percent, 8)
                     self.assertIsNone(comparison.excess)
+
+    def test_full_rerun_does_not_reuse_jobs_before_latest_resolution(self):
+        prefix = "v16 / v16_test"
+        previous = [
+            {**job(arch, 1, version="16"), "name": f"{prefix} / Build ({arch})"}
+            for arch in ("amd64", "arm64")
+        ]
+        failed = {
+            "name": f"{prefix} / Resolve Versions",
+            "run_attempt": 2,
+            "conclusion": "failure",
+        }
+        skipped = {
+            "name": f"{prefix} / Build",
+            "run_attempt": 2,
+            "conclusion": "skipped",
+        }
+        for pages in (
+            [{"jobs": previous}, {"jobs": [failed, skipped]}],
+            [{"jobs": [failed]}, {"jobs": previous}],
+        ):
+            with (
+                self.subTest(pages=pages),
+                patch.object(reporter, "api", side_effect=[pages, []]) as api,
+            ):
+                rows = list(reporter.report_rows(REPOSITORY, RUN, "main"))
+                self.assertEqual(len(rows), 2)
+                self.assertTrue(all(row.conclusion != "success" for row in rows))
+                self.assertTrue(
+                    all(row.duration is None and not row.sizes for row in rows)
+                )
+                self.assertEqual(
+                    make_report(*rows).summary, ("flat", "No comparison available")
+                )
+                api.assert_called_once()
 
     def test_report_pairs_sizes_with_the_selected_job_attempt(self):
         report = {
@@ -141,6 +177,15 @@ class BuildReportTests(unittest.TestCase):
                     [
                         {
                             "jobs": [
+                                {
+                                    "name": "v15_test / Resolve Versions",
+                                    "run_attempt": 1,
+                                },
+                                # A later full rerun must not affect this partial rerun.
+                                {
+                                    "name": "v15_test / Resolve Versions",
+                                    "run_attempt": 3,
+                                },
                                 job("amd64", 3),
                                 job("amd64", 2, "failure"),
                                 job("arm64", 1),
@@ -196,7 +241,8 @@ class BuildReportTests(unittest.TestCase):
         current_job = job("amd64", 2, version=version)
         if version == "16":
             current_job["name"] = "v16 / " + current_job["name"]
-        previous_job = job("amd64", 1, version=version)
+        recorded_attempt = attempt or 1
+        previous_job = job("amd64", recorded_attempt, version=version)
         previous_job["name"] = prefix + previous_job["name"]
         current = {
             "repo": "erpnext",
@@ -218,7 +264,7 @@ class BuildReportTests(unittest.TestCase):
             "repo": "erpnext",
             "release_line": version,
             "arch": "amd64",
-            "source": {"run_id": 12, "run_attempt": 1},
+            "source": {"run_id": 12, "run_attempt": recorded_attempt},
             "images": {
                 name: {"compressed_bytes": 1000 * MIB} for name in reporter.IMAGES
             },
@@ -237,7 +283,9 @@ class BuildReportTests(unittest.TestCase):
                 {"artifacts": [artifact("amd64", 2, 73, version=version)]}
             ],
             f"{endpoint}/12": previous_run,
-            f"{endpoint}/12/attempts/1/jobs?per_page=100": [{"jobs": [previous_job]}],
+            f"{endpoint}/12/attempts/{recorded_attempt}/jobs?per_page=100": [
+                {"jobs": [previous_job]}
+            ],
             f"{endpoint}/12/artifacts?per_page=100": [
                 {"artifacts": [] if missing else [base_artifact]}
             ],
@@ -254,10 +302,18 @@ class BuildReportTests(unittest.TestCase):
             return next(reporter.report_rows(REPOSITORY, RUN, target))
 
     def test_report_compares_the_recorded_baseline_attempt(self):
-        for attempt, latest in ((1, 2), (None, 1)):
+        for attempt, latest, expected_attempt, duration in (
+            (1, 2, 1, 120),
+            (2, 3, 2, 119),
+            (None, 1, 1, 120),
+        ):
             with self.subTest(attempt=attempt, latest=latest):
                 row = self.baseline_row(version="15", attempt=attempt, latest=latest)
-                self.assertEqual(row.baseline.duration, 120)
+                self.assertEqual(
+                    row.baseline.url,
+                    f"https://github.com/{REPOSITORY}/actions/runs/12/attempts/{expected_attempt}",
+                )
+                self.assertEqual(row.baseline.duration, duration)
                 self.assertEqual(row.comparisons["base"].baseline, 1000 * MIB)
         for kwargs in (
             {"attempt": None, "latest": 2},
@@ -287,6 +343,10 @@ class BuildReportTests(unittest.TestCase):
         ):
             with self.subTest(kwargs=kwargs):
                 row = self.baseline_row(**kwargs)
+                self.assertEqual(
+                    row.baseline.url,
+                    f"https://github.com/{REPOSITORY}/actions/runs/12/attempts/1",
+                )
                 self.assertEqual(row.baseline.duration, 120)
                 self.assertFalse(row.comparisons)
                 self.assertEqual(row.sizes["base"], 1080 * MIB)

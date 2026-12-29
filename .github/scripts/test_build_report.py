@@ -9,7 +9,7 @@ from image_sizes import GrowthPolicy
 MIB = 1024**2
 POLICY = GrowthPolicy(100 * MIB, 5)
 BASELINE = Baseline(
-    "https://github.com/frappe/frappe_docker/actions/runs/12",
+    "https://github.com/frappe/frappe_docker/actions/runs/12/attempts/1",
     {name: 1024 * MIB for name in IMAGES},
     580,
 )

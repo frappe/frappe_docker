@@ -177,24 +177,36 @@ def image_report(
         return None
 
 
+def current_jobs(pages, job_prefix, attempt):
+    """Keep only jobs for this release and the current set of resolved versions."""
+    jobs = {}
+    for page in pages:
+        for job in page["jobs"]:
+            name = image_job_name(job)
+            if not name.startswith(f"{job_prefix} / "):
+                continue
+            previous = jobs.get(name, {}).get("run_attempt", 0)
+            if previous < job["run_attempt"] <= attempt:
+                jobs[name] = job
+
+    # A full rerun can skip the entire matrix before GitHub names individual
+    # architectures. A failed-job-only rerun can still reuse a successful sibling.
+    resolved = jobs.get(f"{job_prefix} / Resolve Versions", {}).get("run_attempt", 1)
+    return {name: job for name, job in jobs.items() if job["run_attempt"] >= resolved}
+
+
+def attempt_url(repository, run_id, attempt):
+    return f"https://github.com/{repository}/actions/runs/{run_id}/attempts/{attempt}"
+
+
 def report_rows(repository, run, branch):
     _, version, job_prefix = WORKFLOWS[run["path"]][branch]
     endpoint = f"repos/{repository}/actions/runs/{run['id']}"
-    jobs = {}
-    for page in api(f"{endpoint}/jobs?filter=all&per_page=100", paginate=True):
-        for job in page["jobs"]:
-            # A failed-job rerun retains successful jobs from earlier attempts.
-            name = image_job_name(job)
-            previous = jobs.get(name, {})
-            if (
-                previous.get("run_attempt", 0)
-                < job["run_attempt"]
-                <= run["run_attempt"]
-            ):
-                jobs[name] = job
+    pages = api(f"{endpoint}/jobs?filter=all&per_page=100", paginate=True)
+    jobs = current_jobs(pages, job_prefix, run["run_attempt"])
     # When the PR association is unavailable, the job names also guard against
     # reporting a run that tested a different release line.
-    if not any(name.startswith(f"{job_prefix} / ") for name in jobs):
+    if not jobs:
         return
 
     @cache
@@ -253,7 +265,7 @@ def report_rows(repository, run, branch):
             attempt,
             require_attempt=latest > 1,
         )
-        url = f"https://github.com/{repository}/actions/runs/{ref.run_id}"
+        url = attempt_url(repository, ref.run_id, attempt)
         return Baseline(url, snapshot.sizes if snapshot else {}, duration)
 
     for arch in ARCHITECTURES:
@@ -362,7 +374,7 @@ def report_run(repository, run):
         report = Report(
             label=label,
             branch=branch,
-            url=f"https://github.com/{repository}/actions/runs/{run['id']}/attempts/{run['run_attempt']}",
+            url=attempt_url(repository, run["id"], run["run_attempt"]),
             sha=run["head_sha"],
             conclusion=run["conclusion"],
             rows=rows,
