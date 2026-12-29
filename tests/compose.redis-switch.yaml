@@ -1,0 +1,12 @@
+services:
+  # Reuse the Redis image without sharing the original queue's data volume.
+  alternate-queue:
+    extends:
+      file: overrides/compose.redis.yaml
+      service: redis-cache
+
+  configurator:
+    environment:
+      REDIS_QUEUE: alternate-queue:6379
+    depends_on:
+      - alternate-queue

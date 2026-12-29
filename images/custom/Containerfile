@@ -33,6 +33,8 @@ RUN useradd -u 1000 -g 0 -d /home/frappe -ms /bin/bash frappe \
     libharfbuzz0b \
     libpangoft2-1.0-0 \
     libpangocairo-1.0-0 \
+    # Flow checks the previous daemon PID with ps on restart
+    procps \
     # For backups
     restic \
     gpg \
@@ -168,12 +170,14 @@ WORKDIR /home/frappe/frappe-bench
 
 # Keep the COPY destination group-writable and move assets to image-layer storage
 RUN chmod g=u /home/frappe/frappe-bench && \
+  install -d -m 0775 flow-server && \
   cp -r /home/frappe/frappe-bench/sites/assets /home/frappe/frappe-bench/assets && \
   rm -rf /home/frappe/frappe-bench/sites/assets
 
 VOLUME [ \
   "/home/frappe/frappe-bench/sites", \
-  "/home/frappe/frappe-bench/logs" \
+  "/home/frappe/frappe-bench/logs", \
+  "/home/frappe/frappe-bench/flow-server" \
 ]
 
 USER root

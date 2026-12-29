@@ -1,28 +1,13 @@
+x-test-image: &test_image
+  image: localhost:5000/frappe/erpnext:${ERPNEXT_VERSION}
+  platform: ${TEST_IMAGE_PLATFORM:-linux/amd64}
+
 services:
-  configurator:
-    image: localhost:5000/frappe/erpnext:${ERPNEXT_VERSION}
-    platform: ${TEST_IMAGE_PLATFORM:-linux/amd64}
-
-  backend:
-    image: localhost:5000/frappe/erpnext:${ERPNEXT_VERSION}
-    platform: ${TEST_IMAGE_PLATFORM:-linux/amd64}
-
-  frontend:
-    image: localhost:5000/frappe/erpnext:${ERPNEXT_VERSION}
-    platform: ${TEST_IMAGE_PLATFORM:-linux/amd64}
-
-  websocket:
-    image: localhost:5000/frappe/erpnext:${ERPNEXT_VERSION}
-    platform: ${TEST_IMAGE_PLATFORM:-linux/amd64}
-
-  queue-short:
-    image: localhost:5000/frappe/erpnext:${ERPNEXT_VERSION}
-    platform: ${TEST_IMAGE_PLATFORM:-linux/amd64}
-
-  queue-long:
-    image: localhost:5000/frappe/erpnext:${ERPNEXT_VERSION}
-    platform: ${TEST_IMAGE_PLATFORM:-linux/amd64}
-
-  scheduler:
-    image: localhost:5000/frappe/erpnext:${ERPNEXT_VERSION}
-    platform: ${TEST_IMAGE_PLATFORM:-linux/amd64}
+  configurator: *test_image
+  backend: *test_image
+  frontend: *test_image
+  websocket: *test_image
+  queue-short: *test_image
+  queue-long: *test_image
+  scheduler: *test_image
+  flow-server: *test_image

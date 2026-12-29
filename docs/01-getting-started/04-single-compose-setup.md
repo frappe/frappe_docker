@@ -16,10 +16,11 @@ This setup is a very simple single compose file that does everything to start re
 - queue-short, default and short rq worker.
 - schedule, event scheduler.
 - websocket, socketio websocket for realtime communication.
+- `flow-server` runs Frappe Flow agents for the demo site.
 
 ### Run once configuration
 
-- `configurator` writes database, Redis and realtime settings to `sites/common_site_config.json`.
+- `configurator` writes database, Redis, realtime and Flow settings to `sites/common_site_config.json`.
 - `create-site` waits for `configurator` to finish successfully before creating the default site.
 
 ### Service dependencies
@@ -32,6 +33,7 @@ This setup is a very simple single compose file that does everything to start re
 
 - sites: Volume for bench data. Common config, all sites, all site configs and site files will be stored here.
 - logs: Volume for bench logs. all process logs are dumped here. No need to mount it. Each container will create a temporary volume for logs if not specified.
+- `flow-server-data` shares the Flow server's Unix socket with the backend and workers.
 
 ## Adaptation
 

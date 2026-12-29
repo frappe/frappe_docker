@@ -29,6 +29,8 @@ RUN apt-get update \
     libharfbuzz0b \
     libpangoft2-1.0-0 \
     libpangocairo-1.0-0 \
+    # Flow checks the previous daemon PID with ps on restart
+    procps \
     # to work inside the container
     locales \
     build-essential \

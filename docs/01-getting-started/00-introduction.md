@@ -20,6 +20,7 @@ The base compose file includes these essential services:
 - **websocket** - Node.js server running Socket.IO for real-time communications
 - **queue-short/long** - Python workers using RQ (Redis Queue) for asynchronous background job processing
 - **scheduler** - Python service that runs scheduled tasks using the schedule library
+- **flow-server** - Runs Frappe Flow agents for all sites on the bench (Frappe v16.60.0 or later)
 
 Additional services are added through compose overrides:
 
@@ -40,8 +41,9 @@ User Request
 Background Tasks:
 [scheduler] → [redis-queue] → [queue-short/long workers]
 
-Real-time:
-[websocket (Socket.IO)] ←→ [redis-cache]
+Flow and live updates:
+[backend and workers] → [flow.sock] → [flow-server]
+[flow-server] → [redis-queue] → [websocket (Socket.IO)] → Browser
 ```
 
 ## Repository Structure

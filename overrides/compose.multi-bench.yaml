@@ -26,6 +26,9 @@ services:
     # Resolve backend only on this bench, even when other benches share MariaDB.
     networks:
       - bench-network
+  flow-server:
+    networks:
+      - bench-network
   scheduler:
     networks:
       - bench-network

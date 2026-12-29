@@ -3,27 +3,34 @@ x-customizable-image: &customizable_image
   # See https://github.com/frappe/frappe_docker/blob/main/docs/02-setup/02-build-setup.md#define-custom-apps
   # about using custom images.
   image: ${CUSTOM_IMAGE:-frappe/erpnext}:${CUSTOM_TAG:-$ERPNEXT_VERSION}
+  platform: linux/amd64
   pull_policy: ${PULL_POLICY:-always}
   restart: ${RESTART_POLICY:-unless-stopped}
 
-x-depends-on-configurator: &depends_on_configurator
-  depends_on:
-    configurator:
-      condition: service_completed_successfully
+# Keep the Redis inputs in each client's Compose definition. A previous
+# configurator run may have already updated the shared settings file.
+x-redis: &redis
+  REDIS_CACHE: ${REDIS_CACHE:-}
+  REDIS_QUEUE: ${REDIS_QUEUE:-}
 
 x-backend-defaults: &backend_defaults
-  <<: [*depends_on_configurator, *customizable_image]
+  <<: *customizable_image
+  environment: *redis
+  depends_on: &configured
+    configurator:
+      condition: service_completed_successfully
   volumes:
     - sites:/home/frappe/frappe-bench/sites
+    - flow-server-data:/home/frappe/frappe-bench/flow-server
 
 services:
   configurator:
     <<: *backend_defaults
-    platform: linux/amd64
     entrypoint:
       - bash
       - -ec
-    # add redis_socketio for backward compatibility
+    # Keep redis_socketio for older clients. Sessions store their callback URL,
+    # so set the bench default once and keep it independent of BACKEND.
     command:
       - >
         node /usr/local/lib/check-backend.js;
@@ -37,11 +44,14 @@ services:
         bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell;
         bench set-config -g webserver_host "$${BACKEND%:*}";
         bench set-config -gp webserver_port "$${BACKEND##*:}";
+        bench set-config -g flow_server_manager supervisor;
+        if ! jq -e '.flow_server_url | length > 0' sites/common_site_config.json >/dev/null; then
+          bench set-config -g flow_server_url http://backend:8000;
+        fi;
     environment:
+      <<: *redis
       DB_HOST: ${DB_HOST:-}
       DB_PORT: ${DB_PORT:-}
-      REDIS_CACHE: ${REDIS_CACHE:-}
-      REDIS_QUEUE: ${REDIS_QUEUE:-}
       SOCKETIO_PORT: 9000
       BACKEND: ${BACKEND:-backend:8000}
     depends_on: {}
@@ -49,8 +59,8 @@ services:
 
   backend:
     <<: *backend_defaults
-    platform: linux/amd64
     environment:
+      <<: *redis
       GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
       GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
       GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-120}
@@ -58,7 +68,6 @@ services:
 
   frontend:
     <<: *customizable_image
-    platform: linux/amd64
     command:
       - nginx-entrypoint.sh
     # SIGQUIT = nginx graceful shutdown (SIGTERM drops in-flight requests).
@@ -81,36 +90,40 @@ services:
     volumes:
       - sites:/home/frappe/frappe-bench/sites
     depends_on:
-      - backend
-      - websocket
+      # Nginx resolves these upstream addresses at startup.
+      backend: { condition: service_started, restart: true }
+      websocket: { condition: service_started, restart: true }
 
   websocket:
-    <<: [*depends_on_configurator, *customizable_image]
-    platform: linux/amd64
+    <<: *customizable_image
+    depends_on: *configured
     command:
       - node
       - /home/frappe/frappe-bench/apps/frappe/socketio.js
-    # Frappe caches the shared settings. Recreate this service when the target changes.
+    # The entrypoint checks the configured Socket.IO target against BACKEND.
     environment:
+      <<: *redis
       BACKEND: ${BACKEND:-backend:8000}
     volumes:
       - sites:/home/frappe/frappe-bench/sites
 
   queue-short:
     <<: *backend_defaults
-    platform: linux/amd64
     command: bench worker --queue short,default
 
   queue-long:
     <<: *backend_defaults
-    platform: linux/amd64
     command: bench worker --queue long,default,short
 
   scheduler:
     <<: *backend_defaults
-    platform: linux/amd64
     command: bench schedule
+
+  flow-server:
+    <<: *backend_defaults
+    command: bench flow-server serve
 
 # ERPNext requires local assets access (Frappe does not)
 volumes:
   sites:
+  flow-server-data:

@@ -11,7 +11,7 @@ This guide provides practical examples for common setup scenarios. These example
 ## Prerequisites
 
 - [docker](https://docker.com/get-started)
-- [docker compose v2](https://docs.docker.com/compose/cli-command)
+- [Docker Compose v2.17.0 or later](https://docs.docker.com/compose/install/)
 - Cloned `frappe_docker` repository
 
 ## Setup Environment Variables
