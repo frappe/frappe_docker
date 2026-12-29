@@ -116,17 +116,28 @@ changes, layer counts, results, and the ten largest layers per image with their
 build instructions. Failed runs retain their reports for review but cannot become
 baselines.
 
-GitHub Actions posts a build report when a Stable build finishes on a pull
-request targeting `main` or `version-15`. The report shows Docker Bake duration
-and compressed sizes for the target branch’s release line and architectures.
-It uses the same successful branch baseline as the Actions size summary. Each
-row also shows the outcome of the full build-and-test job. The comment links to
-the baseline run and shows absolute and percentage changes in time and size when
-the measurements are available. An orange circle marks an increase, and a green
-circle marks a decrease.
-New Stable runs update the existing comment, including
-when the build fails after collecting measurements. If an artifact download
-fails, rerun **Core / Report PR Build** to retry posting the comment.
+### Pull request reports
+
+Open the **Artifacts** tab on a pull request to view the HTML reports for the
+commit under review. Stable builds update **v16 image builds** on PRs targeting
+`main` and **v15 image builds** on PRs targeting `version-15`. Develop builds on
+PRs targeting `main` update **Develop image builds** separately.
+
+Each architecture shows the build-and-test job status, a link to the successful
+baseline run on the target branch, Docker Bake time, and compressed sizes for
+Base, Build, and ERPNext. The report shows the current value, baseline, and
+absolute and percentage changes when available. A dash indicates missing data.
+
+Size bars share a scale across the report. The solid line marks zero change.
+The dashed line marks the larger of the two growth limits for that image. A red
+segment shows how far growth exceeded the limit. Bake time is informational.
+The reporter uses the growth policy recorded in `report.json`, falling back to
+the default branch policy for older reports.
+
+Failed builds retain any available measurements. If an artifact download fails,
+rerun **Core / Report PR Build** to retry publishing the report.
+
+If the tab is missing, see [GitHub's pull request artifacts guide](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/adding-artifacts-to-a-pull-request).
 
 ## Publishing boundary
 

@@ -219,6 +219,17 @@ def measure_image(registry: str, name: str, tag: str, arch: str) -> dict:
     }
 
 
+def valid_policy(policy) -> bool:
+    return (
+        isinstance(policy, dict)
+        and set(policy) == {"max_growth_bytes", "max_growth_percent"}
+        and all(
+            type(value) in (int, float) and 0 <= value < math.inf
+            for value in policy.values()
+        )
+    )
+
+
 def growth_exceeds(current: int, previous: int, policy: dict) -> bool:
     delta = current - previous
     return (
@@ -369,13 +380,18 @@ def check(args) -> tuple[list[str], list[str]]:
                 for name, image in baseline["images"].items()
             },
         }
-    args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    policy = json.loads(args.policy.read_text(encoding="utf-8"))
-    if set(policy) != {"max_growth_bytes", "max_growth_percent"} or any(
-        type(value) not in (int, float) or not math.isfinite(value) or value < 0
-        for value in policy.values()
-    ):
-        raise ValueError("Image growth limits must be non-negative numbers")
+    try:
+        # A missing key denotes an older report. Null means policy loading failed.
+        if baseline:
+            report["policy"] = None
+        policy = json.loads(args.policy.read_text(encoding="utf-8"))
+        if not valid_policy(policy):
+            raise ValueError("Image growth limits must be non-negative numbers")
+        if baseline:
+            report["policy"] = policy
+    finally:
+        # Keep measurements available even if the policy could not be loaded.
+        args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     summary, failures, warnings = compare(
         report, baseline, policy, accept_image_growth=args.accept_image_growth
     )

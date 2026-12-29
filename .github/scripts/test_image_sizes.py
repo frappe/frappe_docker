@@ -443,6 +443,7 @@ class RegistryTests(unittest.TestCase):
                     self.assertEqual(summary.read_text().count(f"| {status} |"), 3)
                     current = json.loads(output.read_text())
                     self.assertEqual(current["source"]["run_attempt"], 3)
+                    self.assertEqual(current["policy"], POLICY)
                     self.assertEqual(
                         current["baseline"],
                         {
