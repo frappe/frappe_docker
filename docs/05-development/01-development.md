@@ -441,9 +441,9 @@ To run cypress based UI tests in a docker environment, follow the below steps:
   sudo bash ./install_x11_deps.sh
 ```
 
-This script will install required deps, enable X11Forwarding and restart SSH daemon and export `DISPLAY` variable.
+This script will install required deps, enable X11Forwarding, restart SSH daemon, and print the `DISPLAY` value to set in your shell. The `DISPLAY` export inside the script cannot propagate back to the calling shell, so run `export DISPLAY=...` yourself.
 
-2. Run X11 service `startx` or `xquartz`
+2. Run X11 service `startx` (Linux) or `open -a XQuartz` (macOS)
 3. Start docker compose services.
 4. SSH into ui-tester service using `docker exec..` command
 5. Export CYPRESS_baseUrl and other required env variables
