@@ -42,7 +42,8 @@ A build fails when growth exceeds **both** limits for any measured image.
 Equality with a limit is permitted. For example, growth from 1,000 MiB to 1,200 MiB
 fails; growth from 1,000 MiB to 1,100 MiB does not exceed the absolute limit.
 
-Limits must be non-negative, finite numbers.
+Both limits must be numeric, at least zero and strictly less than 2⁶⁴.
+The size check and the reporter apply the same validation.
 
 ### Accept image growth for one run
 
@@ -116,17 +117,47 @@ changes, layer counts, results, and the ten largest layers per image with their
 build instructions. Failed runs retain their reports for review but cannot become
 baselines.
 
-GitHub Actions posts a build report when a Stable build finishes on a pull
-request targeting `main` or `version-15`. The report shows Docker Bake duration
-and compressed sizes for the target branch’s release line and architectures.
-It uses the same successful branch baseline as the Actions size summary. Each
-row also shows the outcome of the full build-and-test job. The comment links to
-the baseline run and shows absolute and percentage changes in time and size when
-the measurements are available. An orange circle marks an increase, and a green
-circle marks a decrease.
-New Stable runs update the existing comment, including
-when the build fails after collecting measurements. If an artifact download
-fails, rerun **Core / Report PR Build** to retry posting the comment.
+### Pull request reports
+
+Open the **Artifacts** tab on a pull request to view the HTML reports for the
+commit under review. Stable builds update **v16 image builds** on PRs targeting
+`main` and **v15 image builds** on PRs targeting `version-15`. Develop builds on
+PRs targeting `main` update **Develop image builds** separately.
+
+Each architecture shows the build-and-test job status, a link to the recorded
+baseline attempt on the target branch, Docker Bake time, and compressed sizes for
+Base, Build, and ERPNext. The report shows the current value, baseline, and
+absolute and percentage changes when available. A dash indicates missing data.
+
+The reporter reads baseline sizes directly from the successful target-branch
+run's artifact for the release line and architecture. It checks that the
+artifact belongs to the recorded attempt. If the artifact expired or a rerun
+replaced it, the report omits unverified comparisons and keeps available
+measurements and timings.
+
+Size bars share a scale across the report. The solid line marks zero change.
+The dashed line marks the larger of the two growth limits for that image. A red
+segment shows how far growth exceeded the limit. Bake time is informational.
+The reporter uses only the growth policy recorded in `report.json`. If that
+policy is missing or invalid, the report still shows available baseline links,
+timings, and size changes. It omits the limit marker and verdict for those
+measurements.
+
+The green badge requires a complete set of comparisons with recorded limits.
+Partial coverage shows how many images were checked. Any violation takes
+precedence over the coverage warning.
+
+Failed builds retain any available measurements. If an artifact download fails,
+rerun **Core / Report PR Build** to retry publishing the report. For the same
+build attempt, the reporter skips identical reports and updates that would lose
+any previously reported result. A new build attempt can replace an older one
+even if the new build failed before collecting all measurements.
+
+Rerunning **Resolve Versions** starts a fresh set of measurements. If that
+job fails, the report omits earlier build results. Rerunning only a failed
+architecture keeps the successful sibling's measurements.
+
+If the tab is missing, see [GitHub's pull request artifacts guide](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/adding-artifacts-to-a-pull-request).
 
 ## Publishing boundary
 
