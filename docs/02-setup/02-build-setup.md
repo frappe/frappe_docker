@@ -104,6 +104,21 @@ To choose and configure when a CI build fetches fresh application sources, follo
 | WKHTMLTOPDF_VERSION  | wkhtmltopdf version                                                                                                           |
 | WKHTMLTOPDF_DISTRO   | use the specified distro for debian package. Default is `bookworm`                                                            |
 | INSTALL_CHROMIUM     | Configure chromium installation, defaults to `true` - needed for Frappe Workbench version >15                                 |
+| PIP_INDEX_URL        | Python package index used while installing Bench and app dependencies. Defaults to `https://pypi.org/simple`                   |
+| NPM_CONFIG_REGISTRY  | npm registry used while installing Node.js dependencies; also passed to Yarn and pnpm. Defaults to `https://registry.npmjs.org/` |
+
+To use an internal package mirror, add the following build arguments to either
+manual build command:
+
+```bash
+--build-arg=PIP_INDEX_URL=https://nexus.example.com/repository/pypi/simple \
+--build-arg=NPM_CONFIG_REGISTRY=https://nexus.example.com/repository/npm-group/
+```
+
+These arguments affect dependency installation during the image build and
+`bench init`; they are not persisted as runtime environment variables. Do not
+embed registry credentials in build arguments, because build arguments are
+visible in image metadata.
 
 The custom and production images enable pnpm through Corepack. If the selected
 Node.js version does not bundle Corepack, the image installs it separately.
